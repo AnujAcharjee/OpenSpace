@@ -15,17 +15,17 @@ const PRAMAAN_TX_COOKIE_NAME = 'pramaan_tx';
 const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7;
 const OAUTH_STATE_TTL_SECONDS = 60 * 10;
 
-type AuthMode = 'signin' | 'signup';
+export type AuthMode = 'signin' | 'signup';
 
 type StoredOAuthTransaction = AuthorizationTransaction & {
   mode: AuthMode;
 };
 
-function getSingleQueryParam(value: unknown): string | null {
+export function getSingleQueryParam(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-function parseAuthMode(value: unknown): AuthMode {
+export function parseAuthMode(value: unknown): AuthMode {
   return value === 'signup' ? 'signup' : 'signin';
 }
 
@@ -93,11 +93,14 @@ async function createUserProfile(input: {
   return toUserRecord(user);
 }
 
-async function ensureUserFromProfile(payload: ProviderProfile) {
+export async function ensureUserFromProfile(
+  payload: ProviderProfile,
+  providerName = 'Pramaan',
+) {
   const email = getStringClaim(payload.email)?.toLowerCase();
 
   if (!email) {
-    throw new Error('Pramaan did not return an email address');
+    throw new Error(`${providerName} did not return an email address`);
   }
 
   const existingUser = await fetchUserByEmail(email);
@@ -130,25 +133,47 @@ async function ensureUserFromProfile(payload: ProviderProfile) {
   throw new Error('Unable to create a local user profile');
 }
 
-function buildWebAuthUrl(mode: AuthMode, error?: string) {
+export function buildWebAuthUrl(mode: AuthMode, error?: string) {
   const url = new URL('/signin', WEB_APP_URL);
   url.searchParams.set('mode', mode);
   if (error) url.searchParams.set('error', error);
   return url.toString();
 }
 
+export async function issueSessionAndRedirect(
+  res: Response,
+  user: Awaited<ReturnType<typeof ensureUserFromProfile>>,
+  providerName: string,
+) {
+  const accessToken = await auth.issueAccessToken(user);
+
+  res.cookie(
+    ACCESS_TOKEN_COOKIE_NAME,
+    accessToken,
+    getAuthCookieOptions(ACCESS_TOKEN_TTL_SECONDS),
+  );
+
+  logger.info(
+    { userId: user.id, username: user.username, provider: providerName },
+    `User successfully authenticated via ${providerName}`,
+  );
+  const redirectUrl = new URL(`/@${encodeURIComponent(user.username)}`, WEB_APP_URL).toString();
+  return res.redirect(redirectUrl);
+}
+
 function getStateRedisKey(state: string) {
   return `oauth:pramaan:${state}`;
 }
 
-async function loadStoredOAuthTransaction(
+export async function loadStoredTransaction<T extends { state: string }>(
+  redisKey: string,
   state: string,
   cookieTx?: string,
-): Promise<StoredOAuthTransaction | null> {
+): Promise<T | null> {
   // 1. Try from cookie first
   if (cookieTx) {
     try {
-      const parsed = JSON.parse(cookieTx) as StoredOAuthTransaction;
+      const parsed = JSON.parse(cookieTx) as T;
       if (parsed?.state === state) {
         return parsed;
       }
@@ -158,11 +183,11 @@ async function loadStoredOAuthTransaction(
   }
 
   // 2. Fall back to Redis
-  const rawState = await redis.get(getStateRedisKey(state));
+  const rawState = await redis.get(redisKey);
   if (!rawState) return null;
 
   try {
-    return JSON.parse(rawState) as StoredOAuthTransaction;
+    return JSON.parse(rawState) as T;
   } catch {
     return null;
   }
@@ -215,7 +240,11 @@ export const oauthCallBack = async (req: Request, res: Response) => {
   }
 
   const cookieTx = typeof req.cookies?.[PRAMAAN_TX_COOKIE_NAME] === 'string' ? req.cookies[PRAMAAN_TX_COOKIE_NAME] : undefined;
-  const oauthState = await loadStoredOAuthTransaction(state, cookieTx);
+  const oauthState = await loadStoredTransaction<StoredOAuthTransaction>(
+    getStateRedisKey(state),
+    state,
+    cookieTx,
+  );
   const mode = oauthState?.mode ?? fallbackMode;
 
   // Clear temporary transaction states
@@ -271,21 +300,10 @@ export const oauthCallBack = async (req: Request, res: Response) => {
     }
 
     // 6. Match or create user record in Postgres
-    const user = await ensureUserFromProfile(providerProfile);
+    const user = await ensureUserFromProfile(providerProfile, 'Pramaan');
 
-    // 7. Issue application JWT access token
-    const accessToken = await auth.issueAccessToken(user);
-
-    // 8. Set application JWT in secure httpOnly cookie (shared with web app domain)
-    res.cookie(
-      ACCESS_TOKEN_COOKIE_NAME,
-      accessToken,
-      getAuthCookieOptions(ACCESS_TOKEN_TTL_SECONDS),
-    );
-
-    logger.info({ userId: user.id, username: user.username }, 'User successfully authenticated via Pramaan SDK');
-    const redirectUrl = new URL(`/@${encodeURIComponent(user.username)}`, WEB_APP_URL).toString();
-    return res.redirect(redirectUrl);
+    // 7-8. Issue application JWT access token, set cookie, and redirect
+    return await issueSessionAndRedirect(res, user, 'Pramaan SDK');
   } catch (error) {
     logger.error({ err: error, state }, 'Pramaan SDK callback processing failed');
     return res.redirect(buildWebAuthUrl(mode, 'Authentication failed. Please try again.'));

@@ -1,10 +1,15 @@
 {
     # Global options
     email {$ACME_EMAIL:admin@example.com}
+    servers {
+        protocols h1 h2
+    }
 }
 
 # Backend API Gateway (HTTP REST & WebSocket reverse proxy)
 {$API_DOMAIN:localhost} {
+    header -Alt-Svc
+
     # Proxy all traffic to API Gateway container
     reverse_proxy api-gateway:3005 {
         # Enable streaming and WebSocket support

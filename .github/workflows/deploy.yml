@@ -62,12 +62,14 @@ jobs:
     name: Build & Push Docker Images
     needs: test
     if: >-
-      !contains(github.event.head_commit.message, '[skip deploy]') &&
-      !contains(github.event.head_commit.message, '[skip-deploy]') &&
-      !contains(github.event.head_commit.message, '[no deploy]') &&
-      !contains(github.event.head_commit.message, '[no-deploy]') &&
-      !contains(github.event.head_commit.message, '[skip cd]') &&
-      !contains(github.event.head_commit.message, '[skip-cd]')
+      github.event_name == 'workflow_dispatch' || (
+        !contains(github.event.head_commit.message, '[skip deploy]') &&
+        !contains(github.event.head_commit.message, '[skip-deploy]') &&
+        !contains(github.event.head_commit.message, '[no deploy]') &&
+        !contains(github.event.head_commit.message, '[no-deploy]') &&
+        !contains(github.event.head_commit.message, '[skip cd]') &&
+        !contains(github.event.head_commit.message, '[skip-cd]')
+      )
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -143,13 +145,7 @@ jobs:
             mkdir -p "$HOME/app"
             cd "$HOME/app"
 
-            # 1. Stop the running servers totally before starting new deployment
-            if [ -f "docker-compose.yml" ]; then
-              docker compose down 2>/dev/null || true
-            fi
-            docker rm -f openspace_caddy openspace_api_gateway openspace_http_service openspace_chat_service openspace_ws_service collab_caddy collab_api_gateway collab_http_service collab_chat_service collab_ws_service 2>/dev/null || true
-
-            # 2. Write production .env and .env.production files
+            # 1. Write production .env and .env.production files
             cat << 'EOF' > .env
             NODE_ENV=production
             API_DOMAIN=api.openspace.anujacharjee.com
@@ -163,6 +159,7 @@ jobs:
             ACCESS_TOKEN_COOKIE_NAME=accessToken
             PRAMAAN_SERVER_URL=https://api.pramaan.anujacharjee.com
             CALLBACK_URL=https://api.openspace.anujacharjee.com/api/v1/auth/pramaan/callback
+            GOOGLE_CALLBACK_URL=https://api.openspace.anujacharjee.com/api/v1/auth/google/callback
 
             # Sensitive Credentials (Injected from GitHub Repository Secrets)
             DATABASE_URL=${{ secrets.DATABASE_URL }}
@@ -173,20 +170,24 @@ jobs:
             PRAMAAN_CLIENT_SECRET=${{ secrets.PRAMAAN_CLIENT_SECRET }}
             PRAMAAN_SECRET=${{ secrets.PRAMAAN_CLIENT_SECRET }}
             OPENSPACE_SECRET=${{ secrets.PRAMAAN_CLIENT_SECRET }}
+            GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+            GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
             EOF
             cp .env .env.production
 
-            # 3. Setup docker-compose.yml (transferred via SCP along with Caddyfile)
+            # 2. Setup docker-compose.yml (transferred via SCP along with Caddyfile)
             cp docker-compose.full.yml docker-compose.yml
 
-            # 4. Login to Docker Hub
+            # 3. Login to Docker Hub and pull latest images before restarting
             if [ -n "${{ secrets.DOCKERHUB_TOKEN }}" ]; then
               echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME || 'anuj304' }}" --password-stdin
             fi
-
-            # 5. Pull latest images and recreate containers cleanly
             docker compose pull
-            docker compose up -d --remove-orphans
 
-            # 6. Clean untagged dangling images after deployment
+            # 4. Stop old containers cleanly and start updated deployment
+            docker compose down 2>/dev/null || true
+            docker rm -f openspace_caddy openspace_api_gateway openspace_http_service openspace_chat_service openspace_ws_service collab_caddy collab_api_gateway collab_http_service collab_chat_service collab_ws_service 2>/dev/null || true
+            docker compose up -d --remove-orphans --force-recreate
+
+            # 5. Clean untagged dangling images after deployment
             docker image prune -f || true
