@@ -7,8 +7,8 @@ const GROUP_NAME = 'chat-service-group';
 const DLQ_STREAM = 'stream:chat-messages:dlq';
 const CONSUMER_NAME = `worker-${process.pid}-${Math.random().toString(36).substring(2, 7)}`;
 const BATCH_SIZE = 50;
-const BLOCK_TIMEOUT_MS = 2000;
-const RECLAIM_INTERVAL_MS = 30000;
+const BLOCK_TIMEOUT_MS = 240000;
+const RECLAIM_INTERVAL_MS = 600000;
 const PENDING_MIN_IDLE_TIME_MS = 60000;
 
 interface StreamMessageData {
