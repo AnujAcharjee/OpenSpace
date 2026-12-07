@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { BackendStatusBanner } from "@/components/BackendStatusBanner"
 
 const fontSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -178,6 +179,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           />
         </noscript>
         <ThemeProvider>
+          <BackendStatusBanner />
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster />
         </ThemeProvider>
