@@ -1,4 +1,4 @@
-import { initEnv } from '@repo/env';
+import { env, getAllowedCorsOrigins, initEnv, resolveServicePort } from '@repo/env';
 
 initEnv();
 
@@ -14,12 +14,12 @@ import { requireGatewaySecret } from './middleware/requireGatewaySecret.js';
 
 import { streamWorker } from './lib/streamWorker.js';
 
-const PORT = process.env.PORT ?? 3001;
+const PORT = resolveServicePort(env.CHAT_SERVICE_URL);
 
 const app = express();
 app.use(
   cors({
-    origin: process.env.WEB_APP_URL ?? 'http://localhost:3000',
+    origin: getAllowedCorsOrigins(),
     credentials: true,
   }),
 );

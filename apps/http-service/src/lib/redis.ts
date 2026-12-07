@@ -1,11 +1,11 @@
-import { initEnv } from '@repo/env';
+import { env, initEnv } from '@repo/env';
 
 initEnv();
 
 import { createRedisClient, type RedisClient, type RedisEventHandlers } from '@repo/redis';
 import { logger } from './logger.js';
 
-const url = process.env.REDIS_URL || 'redis://localhost:6379';
+const url = env.REDIS_URL;
 
 // const config: RedisConfig = {
 //   host: process.env.REDIS_HOST || 'localhost',

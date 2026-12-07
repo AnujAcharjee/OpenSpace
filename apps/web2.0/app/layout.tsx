@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { BackendStatusBanner } from "@/components/BackendStatusBanner"
+import { webEnv } from "@/constants/env"
 
 const fontSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -112,8 +113,8 @@ const jsonLd = {
   ],
 }
 
-const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "G-WWWM1EDZP1"
-const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID || "GTM-KZ76N2NB"
+const GA_MEASUREMENT_ID = webEnv.NEXT_PUBLIC_GA_MEASUREMENT_ID
+const GTM_ID = webEnv.NEXT_PUBLIC_GTM_ID
 
 export default function RootLayout({
   children,

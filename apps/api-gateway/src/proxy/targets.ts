@@ -1,3 +1,5 @@
+import { env } from '@repo/env';
+
 function parseUrls(value: string | undefined): string[] {
   if (!value) return [];
   return value
@@ -15,14 +17,14 @@ function toServiceUrls(urls: string[], fallback?: string): string[] {
 }
 
 export function getHttpServiceUrls(): string[] {
-  return toServiceUrls(parseUrls(process.env.HTTP_SERVICE_URLS), process.env.HTTP_SERVICE_URL);
+  return toServiceUrls(parseUrls(env.HTTP_SERVICE_URLS), env.HTTP_SERVICE_URL);
 }
 
 export function getChatServiceUrls(): string[] {
-  return toServiceUrls(parseUrls(process.env.CHAT_SERVICE_URLS), process.env.CHAT_SERVICE_URL);
+  return toServiceUrls(parseUrls(env.CHAT_SERVICE_URLS), env.CHAT_SERVICE_URL);
 }
 
 export function getWsServiceUrls(): string[] {
-  return toServiceUrls(parseUrls(process.env.WS_SERVICE_URLS), process.env.WS_SERVICE_URL);
+  return toServiceUrls(parseUrls(env.WS_SERVICE_URLS), env.WS_SERVICE_URL);
 }
 

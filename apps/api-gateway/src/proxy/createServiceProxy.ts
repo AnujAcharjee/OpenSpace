@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import type { ClientRequest, IncomingMessage } from 'http';
 
+import { env } from '@repo/env';
 import { roundRobin } from './roundRobin.js';
 import { logger } from '../lib/logger.js';
 
@@ -22,6 +23,7 @@ export function createServiceProxy({
   return createProxyMiddleware({
     changeOrigin: true,
     ws: Boolean(ws),
+    ...(ws ? {} : { proxyTimeout: 12_000, timeout: 12_000 }),
 
     router: () => {
       return pickTarget();
@@ -89,7 +91,7 @@ export function createServiceProxy({
       },
     },
 
-    logLevel: process.env.NODE_ENV === 'production' ? 'warn' : 'debug',
+    logLevel: env.NODE_ENV === 'production' ? 'warn' : 'debug',
   });
 }
 

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { webEnv } from '@/constants/env';
 
 export interface ChatAttachment {
   id: string;
@@ -13,9 +14,9 @@ export interface ChatAttachment {
 }
 
 export function getCloudinaryConfig() {
-  const cloudinaryUrl = process.env.NEXT_PUBLIC_CLOUDINARY_URL;
-  let cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim() || 'openspace_avatars';
+  const cloudinaryUrl = webEnv.NEXT_PUBLIC_CLOUDINARY_URL;
+  let cloudName = webEnv.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = webEnv.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
   if (cloudinaryUrl) {
     const parts = cloudinaryUrl.split('@');
@@ -24,9 +25,8 @@ export function getCloudinaryConfig() {
     }
   }
 
-  // Fallback to default cloud if environment variable is unset
   if (!cloudName) {
-    cloudName = 'ddsbhdeju';
+    throw new Error('[web2.0/cloudinary] Unable to determine Cloudinary cloudName from environment');
   }
 
   return { cloudName, uploadPreset };

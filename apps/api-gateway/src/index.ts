@@ -1,4 +1,4 @@
-import { initEnv } from '@repo/env';
+import { env, getAllowedCorsOrigins, initEnv, resolveServicePort } from '@repo/env';
 
 initEnv();
 
@@ -14,9 +14,9 @@ import { authenticateRequest } from './middleware/authenticateRequest.js';
 import { createServiceProxy } from './proxy/createServiceProxy.js';
 import { getChatServiceUrls, getHttpServiceUrls, getWsServiceUrls } from './proxy/targets.js';
 
-const PORT = process.env.PORT ?? 3005;
-const webOrigin = process.env.WEB_APP_URL ?? 'http://localhost:3000';
-const internalSecret = process.env.GATEWAY_INTERNAL_SECRET?.trim() || undefined;
+const PORT = resolveServicePort(env.API_GATEWAY_URL);
+const allowedOrigins = getAllowedCorsOrigins();
+const internalSecret = env.GATEWAY_INTERNAL_SECRET;
 
 const httpServiceUrls = getHttpServiceUrls();
 const chatServiceUrls = getChatServiceUrls();
@@ -30,7 +30,7 @@ const wsServiceUrls = (() => {
 
 const app = express();
 
-app.use(cors({ origin: webOrigin, credentials: true }));
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(requestId);
 app.use(loggingMiddleware);
 
@@ -74,7 +74,7 @@ const server = app.listen(PORT, () => {
       httpServiceUrls,
       chatServiceUrls,
       wsServiceUrls: wsServiceUrls.length ? wsServiceUrls : undefined,
-      webOrigin,
+      webOrigin: allowedOrigins,
       internalSecret: Boolean(internalSecret),
     },
     'API Gateway started',

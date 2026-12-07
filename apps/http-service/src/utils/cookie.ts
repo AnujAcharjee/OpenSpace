@@ -1,7 +1,8 @@
 import type { CookieOptions } from 'express';
+import { env } from '@repo/env';
 
 export function getCookieDomain(): string | undefined {
-  const explicitDomain = process.env.COOKIE_DOMAIN?.trim();
+  const explicitDomain = env.COOKIE_DOMAIN?.trim();
   if (explicitDomain) {
     if (explicitDomain === 'localhost' || explicitDomain === '127.0.0.1') {
       return undefined;
@@ -9,7 +10,7 @@ export function getCookieDomain(): string | undefined {
     return explicitDomain.startsWith('.') ? explicitDomain : `.${explicitDomain}`;
   }
 
-  const webAppUrl = process.env.WEB_APP_URL?.trim();
+  const webAppUrl = env.WEB_APP_URL.trim();
   if (webAppUrl) {
     try {
       const hostname = new URL(webAppUrl).hostname;
@@ -25,7 +26,7 @@ export function getCookieDomain(): string | undefined {
 }
 
 export function getCookieSameSite(): 'lax' | 'none' | 'strict' {
-  const sameSite = process.env.COOKIE_SAME_SITE?.trim().toLowerCase();
+  const sameSite = env.COOKIE_SAME_SITE;
   if (sameSite === 'none' || sameSite === 'lax' || sameSite === 'strict') {
     return sameSite;
   }
@@ -35,7 +36,7 @@ export function getCookieSameSite(): 'lax' | 'none' | 'strict' {
 export function getAuthCookieOptions(maxAgeSeconds?: number): CookieOptions {
   const domain = getCookieDomain();
   const sameSite = getCookieSameSite();
-  const isProduction = process.env.NODE_ENV === 'production';
+  const isProduction = env.NODE_ENV === 'production';
 
   const options: CookieOptions = {
     httpOnly: true,

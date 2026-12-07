@@ -1,4 +1,6 @@
-export const apiGatewayUrl = process.env.NEXT_PUBLIC_API_GATEWAY_URL || "http://localhost:3005"
+import { webEnv } from "./env"
+
+export const apiGatewayUrl = webEnv.NEXT_PUBLIC_API_GATEWAY_URL
 
 export const healthApiUrl = `${apiGatewayUrl}/health`
 export const authApiUrl = `${apiGatewayUrl}/api/v1/auth`

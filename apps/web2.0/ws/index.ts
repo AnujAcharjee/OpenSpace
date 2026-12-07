@@ -11,8 +11,9 @@ import {
 import axios from "axios"
 import { handlers } from "./handlers"
 import { usersApiUrl } from "@/constants/apiUrls"
+import { webEnv } from "@/constants/env"
 
-const wsUrl: string = process.env.NEXT_PUBLIC_WS_SRV_URL || "ws://localhost:3002"
+const wsUrl: string = webEnv.NEXT_PUBLIC_WS_SRV_URL
 type WsTicketUser = IssueTicketRequest["body"]
 
 class Ws {

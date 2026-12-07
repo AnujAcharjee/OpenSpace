@@ -1,10 +1,11 @@
 import { WebSocketServer } from 'ws';
+import { env, resolveServicePort } from '@repo/env';
 import { logger } from './logger.js';
 import type { AppWebSocket, SessionUser, AuthedRequest } from './types/wss.js';
 import { redis } from './redis.js';
 import { subscriptionManager } from './subscriptionManager.js';
 
-const PORT = Number(process.env.PORT) || 3002;
+const PORT = resolveServicePort(env.WS_SERVICE_URL);
 const HEARTBEAT_INTERVAL = 30_000;
 
 let server: WebSocketServer | null = null;
@@ -183,7 +184,7 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
         const sessionData = JSON.stringify({
           sid: ws.sessionId,
           uid: ws.user.id,
-          srv: process.env.INSTANCE_NAME || 'ws-node',
+          srv: env.INSTANCE_NAME ?? 'ws-node',
           connectedAt: new Date().toISOString(),
         });
 

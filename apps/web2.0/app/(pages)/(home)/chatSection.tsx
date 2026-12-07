@@ -106,6 +106,8 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
     roomMessages,
     roomMessagesById,
     isLoading,
+    loadError,
+    retryLoadMessages,
     messagesEndRef,
     replyingTo,
     setReplyingTo,
@@ -348,6 +350,23 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                     <div className="flex items-center justify-center py-12 gap-2 text-ink-muted text-xs font-display">
                       <IconLoader2 className="size-4 animate-spin text-[var(--pencil-teal)]" />
                       <span>Loading messages...</span>
+                    </div>
+                  ) : loadError && roomMessages.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-16 text-center space-y-2.5">
+                      <div className="size-10 rounded-full bg-[var(--pencil-coral-soft)] flex items-center justify-center text-[var(--pencil-coral)]">
+                        <IconInfoCircle size={20} />
+                      </div>
+                      <p className="text-xs font-semibold text-ink">Couldn&apos;t load messages</p>
+                      <p className="text-[11px] text-ink-muted max-w-xs">{loadError}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={retryLoadMessages}
+                        className="h-7 px-3 text-xs cursor-pointer"
+                      >
+                        Retry
+                      </Button>
                     </div>
                   ) : roomMessages.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center space-y-2">

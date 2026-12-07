@@ -493,13 +493,24 @@ export const useAppStore = create<AppState>()(
           messages: Object.fromEntries(
             Object.entries(state.messages).map(([roomId, msgs]) => [
               roomId,
-              msgs.slice(-100),
+              msgs.slice(-100).map((m) =>
+                m.status === "sending" ? { ...m, status: "failed" as const } : m
+              ),
             ])
           ),
         }),
         onRehydrateStorage: () => (state, error) => {
           if (error) {
             console.warn("Zustand cache rehydrate error:", error)
+          }
+          if (state?.messages) {
+            for (const [roomId, msgs] of Object.entries(state.messages)) {
+              for (const msg of msgs) {
+                if (msg.status === "sending") {
+                  state.updateMessageStatus(roomId, msg.id, "failed")
+                }
+              }
+            }
           }
           state?.setHasHydrated(true)
         },

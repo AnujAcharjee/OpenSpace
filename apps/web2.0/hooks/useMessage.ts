@@ -54,7 +54,12 @@ type DeleteMessageResponse = {
 
 export const useMessage = () => {
   const fetchMessages = useCallback(
-    async (roomId: string, userId: string, limit: number = 100) => {
+    async (
+      roomId: string,
+      _userId: string,
+      limit: number = 100,
+      signal?: AbortSignal
+    ) => {
       const res = await axios.get<ChatHistoryResponse>(
         `${chatApiUrl}/rooms/${roomId}/messages`,
         {
@@ -62,6 +67,8 @@ export const useMessage = () => {
             limit,
           },
           withCredentials: true,
+          timeout: 8000,
+          signal,
         }
       )
 
@@ -77,6 +84,7 @@ export const useMessage = () => {
         payload,
         {
           withCredentials: true,
+          timeout: 10000,
         }
       )
 
@@ -96,6 +104,7 @@ export const useMessage = () => {
       `${chatApiUrl}/messages/${messageId}`,
       {
         withCredentials: true,
+        timeout: 10000,
       }
     )
 

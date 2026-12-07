@@ -83,33 +83,68 @@ function useMessages(room: RoomRecord | null, userId: string | undefined) {
   )
   const { fetchMessages } = useMessage()
   const [isLoading, setIsLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadToken, setReloadToken] = useState(0)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
+  const retryLoadMessages = useCallback(() => {
+    setReloadToken((prev) => prev + 1)
+  }, [])
+
   useEffect(() => {
-    if (!roomId) return
+    if (!roomId) {
+      setIsLoading(false)
+      setLoadError(null)
+      return
+    }
+
     wsClient.joinRoom(roomId)
+    const controller = new AbortController()
     let isCancelled = false
+
+    const safetyTimer = setTimeout(() => {
+      if (!isCancelled) {
+        controller.abort()
+        setIsLoading(false)
+        setLoadError((prev) => prev ?? "Request timed out while loading messages.")
+      }
+    }, 9000)
 
     const load = async () => {
       const cached = useAppStore.getState().messages[roomId]
+      setLoadError(null)
       if (!cached || cached.length === 0) {
         setIsLoading(true)
+      } else {
+        setIsLoading(false)
       }
+
       try {
-        const history = await fetchMessages(roomId, userId || "")
+        const history = await fetchMessages(
+          roomId,
+          userId || "",
+          100,
+          controller.signal
+        )
         if (!isCancelled) {
           setMessages(roomId, history.map(toRoomMessage))
+          setLoadError(null)
         }
       } catch (error) {
-        if (!isCancelled) {
-          const message = axios.isAxiosError(error)
-            ? (error.response?.data?.error ??
-              error.response?.data?.message ??
-              "Unable to load messages")
-            : "Unable to load messages"
-          toast.error(message, toastOptions)
-        }
+        if (axios.isCancel(error) || isCancelled) return
+
+        const message = axios.isAxiosError(error)
+          ? (error.response?.data?.error ??
+            error.response?.data?.message ??
+            (error.code === "ECONNABORTED"
+              ? "Loading messages timed out. Please try again."
+              : "Unable to load messages"))
+          : "Unable to load messages"
+
+        setLoadError(message)
+        toast.error(message, toastOptions)
       } finally {
+        clearTimeout(safetyTimer)
         if (!isCancelled) setIsLoading(false)
       }
     }
@@ -117,10 +152,12 @@ function useMessages(room: RoomRecord | null, userId: string | undefined) {
     void load()
     return () => {
       isCancelled = true
+      clearTimeout(safetyTimer)
+      controller.abort()
     }
-  }, [roomId, userId, fetchMessages, setMessages])
+  }, [roomId, userId, reloadToken, fetchMessages, setMessages])
 
-  return { roomMessages, isLoading, messagesEndRef }
+  return { roomMessages, isLoading, loadError, retryLoadMessages, messagesEndRef }
 }
 
 // ─── useReply ───────────────────────────────────────────────────────────────
@@ -560,10 +597,8 @@ export function useChatSection(room: RoomRecord | null) {
     room,
     user?.id
   )
-  const { roomMessages, isLoading, messagesEndRef } = useMessages(
-    room,
-    user?.id
-  )
+  const { roomMessages, isLoading, loadError, retryLoadMessages, messagesEndRef } =
+    useMessages(room, user?.id)
   const { replyingTo, setReplyingTo, clearReply } = useReply(roomMessages)
   const { showMembersPanel, toggleMembersPanel, closeMembersPanel } =
     useMembersPanel(room?.id ?? null)
@@ -611,6 +646,8 @@ export function useChatSection(room: RoomRecord | null) {
     roomMessages,
     roomMessagesById,
     isLoading,
+    loadError,
+    retryLoadMessages,
     messagesEndRef,
     replyingTo,
     setReplyingTo,
