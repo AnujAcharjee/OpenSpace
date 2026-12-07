@@ -32,3 +32,10 @@ const eventHandlers: RedisEventHandlers = {
 };
 
 export const redis: RedisClient = createRedisClient(url, eventHandlers);
+
+// Dedicated connection for blocking XREADGROUP stream consumption so HTTP handlers never stall
+export const streamRedis: RedisClient = createRedisClient(url, {
+  onError: (error) => {
+    logger.error({ error }, 'Stream Redis error');
+  },
+});

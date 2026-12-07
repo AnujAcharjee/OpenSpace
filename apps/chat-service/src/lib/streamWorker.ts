@@ -1,5 +1,5 @@
 import { prisma, MessageType } from '@repo/db';
-import { redis } from './redis.js';
+import { redis, streamRedis } from './redis.js';
 import { logger } from './logger.js';
 
 const STREAM_NAME = 'stream:chat-messages';
@@ -119,7 +119,7 @@ export class StreamWorker {
     while (this.isRunning) {
       try {
         // XREADGROUP GROUP group consumer COUNT count BLOCK ms STREAMS stream >
-        const streams = await redis.xreadgroup(
+        const streams = await streamRedis.xreadgroup(
           'GROUP',
           GROUP_NAME,
           CONSUMER_NAME,
