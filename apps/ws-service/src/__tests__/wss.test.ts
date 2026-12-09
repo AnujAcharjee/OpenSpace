@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { EventEmitter } from 'events';
+
+const {
+  mockRedisGetdel,
+  mockRedisHset,
+  mockRedisExpire,
+  mockRedisSet,
+  mockRedisHdel,
+  mockRedisHlen,
+  mockRedisDel,
+  mockRegisterClient,
+  mockUnregisterClient,
+  mockJoinRoom,
+  mockLeaveRoom,
+  capturedOptions,
+} = vi.hoisted(() => ({
+  mockRedisGetdel: vi.fn(),
+  mockRedisHset: vi.fn(),
+  mockRedisExpire: vi.fn(),
+  mockRedisSet: vi.fn(),
+  mockRedisHdel: vi.fn(),
+  mockRedisHlen: vi.fn(),
+  mockRedisDel: vi.fn(),
+  mockRegisterClient: vi.fn(),
+  mockUnregisterClient: vi.fn(),
+  mockJoinRoom: vi.fn(),
+  mockLeaveRoom: vi.fn(),
+  capturedOptions: { value: null as null | { verifyClient: Function } },
+}));
+
+vi.mock('ws', async () => {
+  const { EventEmitter: NodeEventEmitter } = await import('events');
+  class MockWebSocketServer extends NodeEventEmitter {
+    clients = new Set();
+    constructor(options: { verifyClient: Function }) {
+      super();
+      capturedOptions.value = options;
+    }
+    close(cb?: (err?: Error) => void) {
+      cb?.();
+    }
+  }
+  return { WebSocketServer: MockWebSocketServer };
+});
+
+vi.mock('@repo/env', () => ({
+  env: {
+    WS_SERVICE_URL: 'http://localhost:3002',
+    INSTANCE_NAME: 'ws-test-1',
+  },
+  resolveServicePort: () => 3002,
+}));
+
+vi.mock('../redis.js', () => ({
+  redis: {
+    getdel: mockRedisGetdel,
+    hset: mockRedisHset,
+    expire: mockRedisExpire,
+    set: mockRedisSet,
+    hdel: mockRedisHdel,
+    hlen: mockRedisHlen,
+    del: mockRedisDel,
+  },
+}));
+
+vi.mock('../subscriptionManager.js', () => ({
+  subscriptionManager: {
+    registerClient: mockRegisterClient,
+    unregisterClient: mockUnregisterClient,
+    joinRoom: mockJoinRoom,
+    leaveRoom: mockLeaveRoom,
+  },
+}));
+
+vi.mock('../logger.js', () => ({
+  logger: {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+import { startWebSocketServer } from '../wss.js';
+
+describe('ws-service startWebSocketServer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('rejects verifyClient when ticket is missing or invalid, and accepts valid ticket', async () => {
+    const wss = await startWebSocketServer();
+    expect(wss).toBeDefined();
+    const verifyClient = capturedOptions.value!.verifyClient;
+
+    // Missing ticket
+    const cbMissing = vi.fn();
+    verifyClient({ req: { url: '/ws' } }, cbMissing);
+    expect(cbMissing).toHaveBeenCalledWith(false, 401, 'Unauthorized');
+
+    // Invalid / expired ticket
+    mockRedisGetdel.mockResolvedValueOnce(null);
+    const cbInvalid = vi.fn();
+    verifyClient({ req: { url: '/ws?ticket=bad-ticket' } }, cbInvalid);
+    await vi.waitFor(() => expect(cbInvalid).toHaveBeenCalledWith(false, 401, 'Unauthorized'));
+
+    // Valid ticket
+    const user = { id: 'u1', username: 'alice', email: 'a@b.com' };
+    mockRedisGetdel.mockResolvedValueOnce(JSON.stringify(user));
+    const reqObj: Record<string, unknown> = { url: '/ws?ticket=good-ticket' };
+    const cbValid = vi.fn();
+    verifyClient({ req: reqObj }, cbValid);
+    await vi.waitFor(() => expect(cbValid).toHaveBeenCalledWith(true));
+    expect(reqObj.user).toEqual(user);
+    expect(reqObj.sessionId).toBe('good-ticket');
+  });
+
+  it('handles connection, join_room/leave_room messages, and multi-tab close cleanup', async () => {
+    const wss = await startWebSocketServer();
+    const socket = new EventEmitter() as EventEmitter & {
+      isAlive: boolean;
+      sessionId: string;
+      user: { id: string; username: string };
+      close: ReturnType<typeof vi.fn>;
+    };
+    socket.close = vi.fn();
+
+    const authedReq = {
+      sessionId: 'sess-1',
+      user: { id: 'u1', username: 'alice' },
+    };
+
+    wss.emit('connection', socket, authedReq);
+
+    await vi.waitFor(() => expect(mockRegisterClient).toHaveBeenCalledWith(socket));
+    expect(mockRedisHset).toHaveBeenCalledWith(
+      'ws:user:u1:sessions',
+      'sess-1',
+      expect.stringContaining('"uid":"u1"'),
+    );
+
+    // Emit join_room and leave_room messages
+    socket.emit('message', Buffer.from(JSON.stringify({ type: 'join_room', roomId: 'r1' })));
+    await vi.waitFor(() => expect(mockJoinRoom).toHaveBeenCalledWith(socket, 'r1'));
+
+    socket.emit('message', Buffer.from(JSON.stringify({ type: 'leave_room', roomId: 'r1' })));
+    await vi.waitFor(() => expect(mockLeaveRoom).toHaveBeenCalledWith(socket, 'r1'));
+
+    // Emit close when 0 sessions remain -> cleans up presence keys
+    mockRedisHlen.mockResolvedValueOnce(0);
+    socket.emit('close', 1000, Buffer.from('normal'));
+    await vi.waitFor(() => expect(mockRedisDel).toHaveBeenCalledWith('ws:user:u1:sessions'));
+    expect(mockUnregisterClient).toHaveBeenCalledWith(socket);
+    expect(mockRedisHdel).toHaveBeenCalledWith('ws:user:u1:sessions', 'sess-1');
+    expect(mockRedisDel).toHaveBeenCalledWith('ws-map:u1');
+
+    wss.emit('close');
+  });
+});
