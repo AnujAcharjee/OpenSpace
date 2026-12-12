@@ -88,67 +88,87 @@ export const addRoomMembers = async (req: Request, res: Response) => {
   const roomRecord = toRoomRecord(updatedRoom);
 
   try {
-    // Notify all added users and publish system messages
-    for (const user of users) {
-      const username = user.username || user.name || 'A user';
-      const systemMessageId = crypto.randomUUID();
-      const systemMessageText = `@${username} joined the room`;
-
-      await prisma.chatMessage.create({
-        data: {
-          id: systemMessageId,
-          roomId,
-          userId: user.id,
-          type: MessageType.SYSTEM,
-          text: systemMessageText,
-          updatedAt: new Date(),
-        },
+    if (users.length > 0) {
+      const now = new Date();
+      const systemEntries = users.map((user) => {
+        const username = user.username || user.name || 'A user';
+        return {
+          user,
+          username,
+          systemMessageId: crypto.randomUUID(),
+          systemMessageText: `@${username} joined the room`,
+        };
       });
 
-      await redis.publish(
-        `user:${user.id}`,
+      await prisma.chatMessage.createMany({
+        data: systemEntries.map((entry) => ({
+          id: entry.systemMessageId,
+          roomId,
+          userId: entry.user.id,
+          type: MessageType.SYSTEM,
+          text: entry.systemMessageText,
+          updatedAt: now,
+        })),
+      });
+
+      const pipeline = redis.pipeline();
+      const createdAtIso = now.toISOString();
+
+      for (const entry of systemEntries) {
+        pipeline.publish(
+          `user:${entry.user.id}`,
+          JSON.stringify({
+            type: 'room_joined',
+            payload: { room: roomRecord },
+          }),
+        );
+        pipeline.publish(
+          `user:${entry.user.id}`,
+          JSON.stringify({
+            type: 'notification',
+            payload: {
+              title: 'Added to Room',
+              body: `You were added to #${updatedRoom.name}`,
+              timestamp: Date.now(),
+            },
+          }),
+        );
+        pipeline.publish(
+          `room:${roomId}`,
+          JSON.stringify({
+            type: 'chat_message',
+            payload: {
+              id: entry.systemMessageId,
+              sender: entry.user.id,
+              text: entry.systemMessageText,
+              roomId,
+              createdAt: createdAtIso,
+              senderUsername: entry.username,
+              senderAvatarUrl: entry.user.avatarUrl ?? null,
+              type: 'SYSTEM',
+            },
+          }),
+        );
+      }
+
+      pipeline.publish(
+        `room:${roomId}`,
         JSON.stringify({
-          type: 'room_joined',
+          type: 'room_updated',
           payload: { room: roomRecord },
         }),
       );
-      await redis.publish(
-        `user:${user.id}`,
-        JSON.stringify({
-          type: 'notification',
-          payload: {
-            title: 'Added to Room',
-            body: `You were added to #${updatedRoom.name}`,
-            timestamp: Date.now(),
-          },
-        }),
-      );
+
+      await pipeline.exec();
+    } else {
       await redis.publish(
         `room:${roomId}`,
         JSON.stringify({
-          type: 'chat_message',
-          payload: {
-            id: systemMessageId,
-            sender: user.id,
-            text: systemMessageText,
-            roomId,
-            createdAt: new Date().toISOString(),
-            senderUsername: username,
-            senderAvatarUrl: user.avatarUrl ?? null,
-            type: 'SYSTEM',
-          },
+          type: 'room_updated',
+          payload: { room: roomRecord },
         }),
       );
     }
-
-    // Broadcast updated room info to room channel
-    await redis.publish(
-      `room:${roomId}`,
-      JSON.stringify({
-        type: 'room_updated',
-        payload: { room: roomRecord },
-      }),
-    );
   } catch (err) {
     // Non-blocking notification dispatch
   }

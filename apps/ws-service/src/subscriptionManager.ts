@@ -9,6 +9,8 @@ import {
   roomJoinedPayloadSchema,
   roomUpdatedPayloadSchema,
   roomDeletedPayloadSchema,
+  presenceUpdatePayloadSchema,
+  typingPayloadSchema,
   type WsMessage,
 } from '@repo/validation';
 import { redis, redisSub } from './redis.js';
@@ -109,7 +111,22 @@ export class SubscriptionManager {
             payload: payload.data,
           };
         }
-
+      } else if (raw.type === 'presence_update') {
+        const payload = presenceUpdatePayloadSchema.safeParse(raw.payload ?? raw);
+        if (payload.success) {
+          wsMessage = {
+            type: 'presence_update',
+            payload: payload.data,
+          };
+        }
+      } else if (raw.type === 'typing') {
+        const payload = typingPayloadSchema.safeParse(raw.payload ?? raw);
+        if (payload.success) {
+          wsMessage = {
+            type: 'typing',
+            payload: payload.data,
+          };
+        }
       }
 
       if (!wsMessage) {
@@ -118,8 +135,12 @@ export class SubscriptionManager {
       }
 
       const wsStrMessage = JSON.stringify(wsMessage);
+      const typingSenderId = wsMessage.type === 'typing' ? wsMessage.payload.userId : null;
 
       for (const client of sockets) {
+        if (typingSenderId && client.user?.id === typingSenderId) {
+          continue;
+        }
         if (client.readyState === WebSocket.OPEN) {
           client.send(wsStrMessage);
         }
@@ -238,8 +259,26 @@ export class SubscriptionManager {
         select: { roomId: true },
       });
 
+      const newChannels: string[] = [];
+      let clientRooms = this.socketRooms.get(ws);
+      if (!clientRooms) {
+        clientRooms = new Set();
+        this.socketRooms.set(ws, clientRooms);
+      }
+
       for (const { roomId } of memberships) {
-        await this.joinRoom(ws, roomId);
+        let roomSet = this.roomSockets.get(roomId);
+        if (!roomSet) {
+          roomSet = new Set();
+          this.roomSockets.set(roomId, roomSet);
+          newChannels.push(`room:${roomId}`);
+        }
+        roomSet.add(ws);
+        clientRooms.add(roomId);
+      }
+
+      if (newChannels.length > 0) {
+        await redisSub.subscribe(...newChannels);
       }
 
       logger.info(
@@ -352,15 +391,64 @@ export class SubscriptionManager {
     }
   }
 
+  public isSocketInRoom(ws: AppWebSocket, roomId: string): boolean {
+    return this.socketRooms.get(ws)?.has(roomId) ?? false;
+  }
+
+  public getSocketRoomIds(ws: AppWebSocket): string[] {
+    return Array.from(this.socketRooms.get(ws) ?? []);
+  }
+
+  public async publishPresence(
+    roomIds: string[],
+    userId: string,
+    status: 'online' | 'offline',
+  ): Promise<void> {
+    if (!roomIds.length || !userId) return;
+
+    try {
+      const pipeline = redis.pipeline();
+      const lastSeenAt = status === 'offline' ? new Date().toISOString() : undefined;
+
+      for (const roomId of roomIds) {
+        pipeline.publish(
+          `room:${roomId}`,
+          JSON.stringify({
+            type: 'presence_update',
+            payload: {
+              userId,
+              roomId,
+              status,
+              ...(lastSeenAt ? { lastSeenAt } : {}),
+            },
+          }),
+        );
+      }
+
+      await pipeline.exec();
+    } catch (err) {
+      logger.warn({ err, userId, status }, 'Failed to publish presence update');
+    }
+  }
+
   public async unregisterClient(ws: AppWebSocket): Promise<void> {
     const userId = ws.user?.id;
+    const channelsToUnsubscribe: string[] = [];
 
     // 1. Remove from all joined rooms
     const clientRooms = this.socketRooms.get(ws);
     if (clientRooms) {
       for (const roomId of clientRooms) {
-        await this.leaveRoom(ws, roomId);
+        const roomSet = this.roomSockets.get(roomId);
+        if (roomSet) {
+          roomSet.delete(ws);
+          if (roomSet.size === 0) {
+            this.roomSockets.delete(roomId);
+            channelsToUnsubscribe.push(`room:${roomId}`);
+          }
+        }
       }
+      clientRooms.clear();
     }
 
     // 2. Remove from User sockets
@@ -370,10 +458,13 @@ export class SubscriptionManager {
         userSet.delete(ws);
         if (userSet.size === 0) {
           this.userSockets.delete(userId);
-          await redisSub.unsubscribe(`user:${userId}`);
-          logger.debug({ userId }, 'Unsubscribed from Redis user channel');
+          channelsToUnsubscribe.push(`user:${userId}`);
         }
       }
+    }
+
+    if (channelsToUnsubscribe.length > 0) {
+      await redisSub.unsubscribe(...channelsToUnsubscribe);
     }
 
     logger.info({ userId, username: ws.user?.username }, 'Unregistered client from subscriptions');

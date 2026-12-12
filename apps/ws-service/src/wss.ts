@@ -9,6 +9,8 @@ import { subscriptionManager } from './subscriptionManager.js';
 
 const PORT = resolveServicePort(env.WS_SERVICE_URL);
 const HEARTBEAT_INTERVAL = 30_000;
+const SESSION_TTL_SECONDS = 120;
+const TYPING_THROTTLE_MS = 400;
 
 let server: WebSocketServer | null = null;
 let httpServer: http.Server | null = null;
@@ -24,8 +26,6 @@ function hasValidGatewaySecret(req: IncomingMessage): boolean {
   const provided = Array.isArray(header) ? header[0]?.trim() : header?.trim();
   return Boolean(provided && provided === expected);
 }
-
-const userToWssMapKey = (uid: string): string => `ws-map:${uid}`;
 
 async function validateTicket(ticket: string): Promise<SessionUser | null> {
   const ticketKey = `ws-ticket:${ticket}`;
@@ -110,6 +110,27 @@ function registerShutdownHandlers(wss: WebSocketServer) {
 
     try {
       clearHeartbeat();
+
+      for (const socket of wss.clients) {
+        const ws = socket as AppWebSocket;
+        try {
+          const roomIds = subscriptionManager.getSocketRoomIds(ws);
+          await subscriptionManager.unregisterClient(ws);
+          if (ws.user?.id && ws.sessionId) {
+            const userSessionsKey = `ws:user:${ws.user.id}:sessions`;
+            await redis.hdel(userSessionsKey, ws.sessionId);
+            const remaining = await redis.hlen(userSessionsKey);
+            if (remaining === 0) {
+              await redis.del(userSessionsKey);
+              await subscriptionManager.publishPresence(roomIds, ws.user.id, 'offline');
+            }
+          }
+          ws.close(1001, 'Server shutting down');
+        } catch (clientErr) {
+          logger.warn({ clientErr }, 'Error cleaning up client during shutdown');
+        }
+      }
+
       await closeServer(wss);
       process.exit(0);
     } catch (err) {
@@ -261,6 +282,9 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
 
         ws.on('pong', () => {
           ws.isAlive = true;
+          void redis.expire(`ws:user:${ws.user.id}:sessions`, SESSION_TTL_SECONDS).catch((err) => {
+            logger.warn({ err, userId: ws.user.id }, 'Failed to refresh WS session TTL on pong');
+          });
         });
 
         const sessionData = JSON.stringify({
@@ -273,12 +297,19 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
         const userSessionsKey = `ws:user:${ws.user.id}:sessions`;
 
         await redis.hset(userSessionsKey, ws.sessionId, sessionData);
-        await redis.expire(userSessionsKey, 86400);
-
-        // Maintain legacy presence key for backward compatibility
-        await redis.set(userToWssMapKey(ws.user.id), sessionData);
+        await redis.expire(userSessionsKey, SESSION_TTL_SECONDS);
+        const sessionCount = await redis.hlen(userSessionsKey);
 
         await subscriptionManager.registerClient(ws);
+        if (sessionCount === 1) {
+          void subscriptionManager.publishPresence(
+            subscriptionManager.getSocketRoomIds(ws),
+            ws.user.id,
+            'online',
+          );
+        }
+
+        const lastTypingByRoom = new Map<string, number>();
 
         logger.info({ username: ws.user.username, sessionId: ws.sessionId }, 'WebSocket client connected');
 
@@ -310,6 +341,35 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
               }
             } else if (raw.type === 'leave_room' && typeof raw.roomId === 'string') {
               await subscriptionManager.leaveRoom(ws, raw.roomId);
+            } else if (raw.type === 'typing' && typeof raw.roomId === 'string' && raw.roomId.trim()) {
+              const roomId = raw.roomId.trim();
+              if (!subscriptionManager.isSocketInRoom(ws, roomId)) {
+                return;
+              }
+              const isTyping = Boolean(raw.isTyping);
+              const now = Date.now();
+              const prev = lastTypingByRoom.get(roomId) ?? 0;
+              if (isTyping && now - prev < TYPING_THROTTLE_MS) {
+                return;
+              }
+              if (isTyping) {
+                lastTypingByRoom.set(roomId, now);
+              } else {
+                lastTypingByRoom.delete(roomId);
+              }
+
+              await redis.publish(
+                `room:${roomId}`,
+                JSON.stringify({
+                  type: 'typing',
+                  payload: {
+                    roomId,
+                    userId: ws.user.id,
+                    username: ws.user.username,
+                    isTyping,
+                  },
+                }),
+              );
             }
           } catch (err) {
             logger.error({ err }, 'ws.on message handler error');
@@ -318,6 +378,7 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
 
         ws.on('close', async (code: number, reason: Buffer) => {
           try {
+            const roomIds = subscriptionManager.getSocketRoomIds(ws);
             await subscriptionManager.unregisterClient(ws);
 
             // Remove this specific tab session from user sessions hash
@@ -325,8 +386,8 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
             const remainingSessions = await redis.hlen(userSessionsKey);
 
             if (remainingSessions === 0) {
-              await redis.del(userToWssMapKey(ws.user.id));
               await redis.del(userSessionsKey);
+              await subscriptionManager.publishPresence(roomIds, ws.user.id, 'offline');
             }
 
             logger.info(

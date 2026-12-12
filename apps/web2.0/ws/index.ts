@@ -118,6 +118,10 @@ class Ws {
     this.send({ type: "leave_room", roomId })
   }
 
+  sendTyping(roomId: string, isTyping: boolean) {
+    this.send({ type: "typing", roomId, isTyping })
+  }
+
   close() {
     if (!this.#ws) return
 

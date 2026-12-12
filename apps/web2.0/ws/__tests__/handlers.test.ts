@@ -13,6 +13,8 @@ const { mockStoreState, mockWsJoinRoom, mockToast, mockToastInfo, mockToastError
       removeRoom: vi.fn(),
       clearMessages: vi.fn(),
       setActiveRoom: vi.fn(),
+      setUserPresence: vi.fn(),
+      setUserTyping: vi.fn(),
     },
     mockWsJoinRoom: vi.fn(),
     mockToast: vi.fn(),
@@ -141,5 +143,25 @@ describe('web2.0 WebSocket handlers', () => {
     expect(mockStoreState.removeRoom).toHaveBeenCalledWith(roomId);
     expect(mockStoreState.setActiveRoom).toHaveBeenCalledWith(null);
     expect(mockToastError).toHaveBeenCalledOnce();
+  });
+
+  it('handles presence_update and typing (ignoring self typing)', () => {
+    const roomId = '22222222-2222-4222-8222-222222222222';
+    const selfId = '11111111-1111-4111-8111-111111111111';
+    const otherId = '33333333-3333-4333-8333-333333333333';
+    mockStoreState.user = { id: selfId };
+
+    handlers.presence_update!({ userId: otherId, status: 'online' });
+    expect(mockStoreState.setUserPresence).toHaveBeenCalledWith(otherId, true);
+
+    handlers.typing!({ roomId, userId: selfId, username: 'me', isTyping: true });
+    expect(mockStoreState.setUserTyping).not.toHaveBeenCalled();
+
+    handlers.typing!({ roomId, userId: otherId, username: 'bob', isTyping: true });
+    expect(mockStoreState.setUserTyping).toHaveBeenCalledWith(
+      roomId,
+      { userId: otherId, username: 'bob' },
+      true,
+    );
   });
 });

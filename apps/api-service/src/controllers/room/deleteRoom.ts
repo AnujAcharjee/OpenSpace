@@ -50,10 +50,12 @@ export const deleteRoom = async (req: Request, res: Response) => {
       });
 
       // Notify all room members directly via user channel and room channel
+      const pipeline = redis.pipeline();
       for (const memberId of memberUserIds) {
-        await redis.publish(`user:${memberId}`, deletePayload);
+        pipeline.publish(`user:${memberId}`, deletePayload);
       }
-      await redis.publish(`room:${id}`, deletePayload);
+      pipeline.publish(`room:${id}`, deletePayload);
+      await pipeline.exec();
     } catch {
       // Non-blocking cache and publish
     }

@@ -178,4 +178,54 @@ describe('WebSocket Service - SubscriptionManager', () => {
     expect(mockRedis.sadd).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}:members`, VALID_USER_ID_1);
     expect(mockSubscriber.subscribe).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`);
   });
+
+  it('batches room subscriptions in registerClient and routes typing/presence messages', async () => {
+    const VALID_ROOM_ID_2 = 'a0000000-0000-0000-0000-000000000002';
+    mockPrisma.chatRoomMember.findMany.mockResolvedValueOnce([
+      { roomId: VALID_ROOM_ID },
+      { roomId: VALID_ROOM_ID_2 },
+    ]);
+
+    const socket1 = createMockSocket('session-1', VALID_USER_ID_1, 'alice');
+    const socket2 = createMockSocket('session-2', VALID_USER_ID_2, 'bob');
+
+    await manager.registerClient(socket1);
+    expect(mockSubscriber.subscribe).toHaveBeenCalledWith(
+      `room:${VALID_ROOM_ID}`,
+      `room:${VALID_ROOM_ID_2}`,
+    );
+
+    await manager.joinRoom(socket2, VALID_ROOM_ID);
+
+    // typing skips sender socket1 and delivers to socket2
+    (manager as any).handleRoomMessage(
+      VALID_ROOM_ID,
+      JSON.stringify({
+        type: 'typing',
+        payload: {
+          roomId: VALID_ROOM_ID,
+          userId: VALID_USER_ID_1,
+          username: 'alice',
+          isTyping: true,
+        },
+      }),
+    );
+    expect(socket1.send).not.toHaveBeenCalled();
+    expect(socket2.send).toHaveBeenCalledWith(expect.stringContaining('"type":"typing"'));
+
+    // presence_update delivers to both sockets in room
+    (manager as any).handleRoomMessage(
+      VALID_ROOM_ID,
+      JSON.stringify({
+        type: 'presence_update',
+        payload: {
+          userId: VALID_USER_ID_1,
+          roomId: VALID_ROOM_ID,
+          status: 'online',
+        },
+      }),
+    );
+    expect(socket1.send).toHaveBeenCalledWith(expect.stringContaining('"type":"presence_update"'));
+    expect(socket2.send).toHaveBeenCalledTimes(2);
+  });
 });

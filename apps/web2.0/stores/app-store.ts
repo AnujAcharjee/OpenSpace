@@ -106,11 +106,25 @@ interface AppActions {
   resetAppState: () => void
 }
 
+export type TypingParticipant = {
+  userId: string
+  username?: string
+}
+
+interface RealtimeState {
+  onlineUsers: Record<string, boolean>
+  typingUsers: Record<string, TypingParticipant[]>
+  setUserPresence: (userId: string, isOnline: boolean) => void
+  setUserTyping: (roomId: string, participant: TypingParticipant, isTyping: boolean) => void
+  clearTypingForRoom: (roomId: string) => void
+}
+
 export type AppState = UserState &
   RoomsState &
   MessagesState &
   DraftsState &
   HydrationState &
+  RealtimeState &
   AppActions
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -439,6 +453,36 @@ const createHydrationSlice: StateCreator<AppState, [], [], HydrationState> = (se
   setHasHydrated: (v) => set({ hasHydrated: v }),
 })
 
+const createRealtimeSlice: StateCreator<AppState, [], [], RealtimeState> = (set) => ({
+  onlineUsers: {},
+  typingUsers: {},
+  setUserPresence: (userId, isOnline) =>
+    set((state) => ({
+      onlineUsers: {
+        ...state.onlineUsers,
+        [userId]: isOnline,
+      },
+    })),
+  setUserTyping: (roomId, participant, isTyping) =>
+    set((state) => {
+      const current = state.typingUsers[roomId] ?? []
+      const filtered = current.filter((p) => p.userId !== participant.userId)
+      const next = isTyping ? [...filtered, participant] : filtered
+      return {
+        typingUsers: {
+          ...state.typingUsers,
+          [roomId]: next,
+        },
+      }
+    }),
+  clearTypingForRoom: (roomId) =>
+    set((state) => {
+      const typingUsers = { ...state.typingUsers }
+      delete typingUsers[roomId]
+      return { typingUsers }
+    }),
+})
+
 const createAppActionsSlice: StateCreator<AppState, [], [], AppActions> = (set) => ({
   hydrateUserState: ({ user, rooms }) =>
     set((state) => ({
@@ -465,6 +509,8 @@ const createAppActionsSlice: StateCreator<AppState, [], [], AppActions> = (set) 
       roomUiOptions: {},
       messages: {},
       drafts: {},
+      onlineUsers: {},
+      typingUsers: {},
     }),
 })
 
@@ -479,6 +525,7 @@ export const useAppStore = create<AppState>()(
         ...createMessagesSlice(...a),
         ...createDraftsSlice(...a),
         ...createHydrationSlice(...a),
+        ...createRealtimeSlice(...a),
         ...createAppActionsSlice(...a),
       }),
       {

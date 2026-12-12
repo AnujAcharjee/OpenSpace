@@ -6,6 +6,8 @@ import {
   roomJoinedPayloadSchema,
   roomUpdatedPayloadSchema,
   roomDeletedPayloadSchema,
+  presenceUpdatePayloadSchema,
+  typingPayloadSchema,
 } from "@repo/validation"
 import useAppStore from "@/stores/app-store"
 import { wsClient } from "@/ws"
@@ -93,6 +95,25 @@ export const handlers: Record<string, (payload: unknown) => void> = {
       toast.error("You have been removed from the group and can no longer send messages.", {
         position: "top-center",
       })
+    } catch {}
+  },
+  presence_update: (payload) => {
+    try {
+      const data = presenceUpdatePayloadSchema.parse(payload)
+      const { setUserPresence } = useAppStore.getState()
+      setUserPresence(data.userId, data.status === "online")
+    } catch {}
+  },
+  typing: (payload) => {
+    try {
+      const data = typingPayloadSchema.parse(payload)
+      const { user, setUserTyping } = useAppStore.getState()
+      if (user?.id === data.userId) return
+      setUserTyping(
+        data.roomId,
+        { userId: data.userId, username: data.username },
+        data.isTyping
+      )
     } catch {}
   },
 }

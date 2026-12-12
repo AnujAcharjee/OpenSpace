@@ -186,6 +186,22 @@ describe('Validation Schemas', () => {
       });
       expect(result.success).toBe(true);
     });
+
+    it('should validate presence_update and typing payloads', () => {
+      expect(
+        wsMessageSchema.safeParse({
+          type: 'presence_update',
+          payload: { userId: VALID_UUID_1, status: 'online', roomId: VALID_UUID_2 },
+        }).success,
+      ).toBe(true);
+
+      expect(
+        wsMessageSchema.safeParse({
+          type: 'typing',
+          payload: { roomId: VALID_UUID_2, userId: VALID_UUID_1, username: 'alice', isTyping: true },
+        }).success,
+      ).toBe(true);
+    });
   });
 
   describe('issueTicketSchema & publicUserResponseSchema', () => {

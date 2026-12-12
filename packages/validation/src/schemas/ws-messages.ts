@@ -40,6 +40,20 @@ export const messageUpdatedPayloadSchema = chatMessagePayloadSchema.extend({
   updatedAt: z.string().datetime({ message: 'Updated at must be a valid ISO datetime' }).optional(),
 });
 
+export const presenceUpdatePayloadSchema = z.object({
+  userId: z.string().uuid({ message: 'userId must be a valid UUID' }),
+  status: z.enum(['online', 'offline']),
+  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }).optional(),
+  lastSeenAt: z.string().datetime({ message: 'lastSeenAt must be a valid ISO datetime' }).optional(),
+});
+
+export const typingPayloadSchema = z.object({
+  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
+  userId: z.string().uuid({ message: 'userId must be a valid UUID' }),
+  username: z.string().optional(),
+  isTyping: z.boolean(),
+});
+
 export const wsMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('chat_message'),
@@ -73,6 +87,14 @@ export const wsMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('room_deleted'),
     payload: roomDeletedPayloadSchema,
   }),
+  z.object({
+    type: z.literal('presence_update'),
+    payload: presenceUpdatePayloadSchema,
+  }),
+  z.object({
+    type: z.literal('typing'),
+    payload: typingPayloadSchema,
+  }),
 ]);
 
 export type WsMessage = z.infer<typeof wsMessageSchema>;
@@ -81,6 +103,8 @@ export type RoomMemberRemovedPayload = z.infer<typeof roomMemberRemovedPayloadSc
 export type RoomDeletedPayload = z.infer<typeof roomDeletedPayloadSchema>;
 export type MessageDeletedPayload = z.infer<typeof messageDeletedPayloadSchema>;
 export type MessageUpdatedPayload = z.infer<typeof messageUpdatedPayloadSchema>;
+export type PresenceUpdatePayload = z.infer<typeof presenceUpdatePayloadSchema>;
+export type TypingPayload = z.infer<typeof typingPayloadSchema>;
 export type RoomMemberRemovedPayloadAndReceivers = z.infer<
   typeof roomMemberRemovedPayloadAndReceiversSchema
 >;

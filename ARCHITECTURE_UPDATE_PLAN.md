@@ -132,19 +132,19 @@
 
 ## Phase 5: Real-Time Presence, Typing & Performance Cleanup
 
-- [ ] **5.1 Fix WS session keys, heartbeats & graceful shutdown**
+- [x] **5.1 Fix WS session keys, heartbeats & graceful shutdown**
   - **File**: `apps/ws-service/src/wss.ts`
   - **Changes**:
     - Remove the TTL-less `ws-map:<userId>` key; rely solely on `ws:user:<userId>:sessions` hash with TTL refreshed on every heartbeat `pong`.
     - On `SIGTERM`/`SIGINT`, unregister active local sockets from Redis session hashes and close `redis`, `redisSub`, and `prisma` cleanly before exit.
 
-- [ ] **5.2 Pipeline Redis operations in `ws-service` & `http-service`**
+- [x] **5.2 Pipeline Redis operations in `ws-service` & `http-service`**
   - **Files**: `apps/ws-service/src/subscriptionManager.ts`, `apps/http-service/src/controllers/room/addRoomMembers.ts`, `createGroupRoom.ts`, `deleteRoom.ts`
   - **Changes**:
     - Batch/pipeline `redisSub.subscribe(...)` calls in `SubscriptionManager.registerClient` instead of sequential `await` per room.
     - Replace per-user sequential `prisma.chatMessage.create` and `redis.publish` loops in `addRoomMembers`, `createGroupRoom`, and `deleteRoom` with `createMany` + `redis.pipeline()`.
 
-- [ ] **5.3 Implement ephemeral Presence & Typing indicators**
+- [x] **5.3 Implement ephemeral Presence & Typing indicators**
   - **Files**: `packages/validation/src/schemas/ws-messages.ts`, `apps/ws-service/src/wss.ts`, `apps/ws-service/src/subscriptionManager.ts`, `apps/web2.0/ws/index.ts`, `apps/web2.0/ws/handlers.ts`, `apps/web2.0/stores/app-store.ts`
   - **Changes**:
     - Define `presence_update` and `typing` schemas in `@repo/validation`.

@@ -113,9 +113,11 @@ export const createGroupRoom = async (req: Request, res: Response) => {
       payload: { room: roomRecord },
     });
 
+    const pipeline = redis.pipeline();
     for (const memberId of allMemberUserIds) {
-      await redis.publish(`user:${memberId}`, joinPayload);
+      pipeline.publish(`user:${memberId}`, joinPayload);
     }
+    await pipeline.exec();
   } catch {
     // Non-blocking cache & live event dispatch
   }

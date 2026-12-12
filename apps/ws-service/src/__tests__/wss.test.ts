@@ -6,26 +6,34 @@ const {
   mockRedisHset,
   mockRedisExpire,
   mockRedisSet,
+  mockRedisPublish,
   mockRedisHdel,
   mockRedisHlen,
   mockRedisDel,
   mockRegisterClient,
   mockUnregisterClient,
   mockAuthorizeAndJoinRoom,
+  mockIsSocketInRoom,
+  mockGetSocketRoomIds,
+  mockPublishPresence,
   mockJoinRoom,
   mockLeaveRoom,
   capturedOptions,
 } = vi.hoisted(() => ({
   mockRedisGetdel: vi.fn(),
   mockRedisHset: vi.fn(),
-  mockRedisExpire: vi.fn(),
+  mockRedisExpire: vi.fn().mockResolvedValue(1),
   mockRedisSet: vi.fn(),
+  mockRedisPublish: vi.fn().mockResolvedValue(1),
   mockRedisHdel: vi.fn(),
-  mockRedisHlen: vi.fn(),
+  mockRedisHlen: vi.fn().mockResolvedValue(1),
   mockRedisDel: vi.fn(),
   mockRegisterClient: vi.fn(),
   mockUnregisterClient: vi.fn(),
   mockAuthorizeAndJoinRoom: vi.fn(),
+  mockIsSocketInRoom: vi.fn(),
+  mockGetSocketRoomIds: vi.fn().mockReturnValue(['r1']),
+  mockPublishPresence: vi.fn().mockResolvedValue(undefined),
   mockJoinRoom: vi.fn(),
   mockLeaveRoom: vi.fn(),
   capturedOptions: { value: null as null | { verifyClient: Function } },
@@ -67,6 +75,7 @@ vi.mock('../redis.js', () => ({
     hset: mockRedisHset,
     expire: mockRedisExpire,
     set: mockRedisSet,
+    publish: mockRedisPublish,
     hdel: mockRedisHdel,
     hlen: mockRedisHlen,
     del: mockRedisDel,
@@ -78,6 +87,9 @@ vi.mock('../subscriptionManager.js', () => ({
     registerClient: mockRegisterClient,
     unregisterClient: mockUnregisterClient,
     authorizeAndJoinRoom: mockAuthorizeAndJoinRoom,
+    isSocketInRoom: mockIsSocketInRoom,
+    getSocketRoomIds: mockGetSocketRoomIds,
+    publishPresence: mockPublishPresence,
     joinRoom: mockJoinRoom,
     leaveRoom: mockLeaveRoom,
   },
@@ -145,7 +157,7 @@ describe('ws-service startWebSocketServer', () => {
     expect(reqObj.sessionId).toBe('good-ticket');
   });
 
-  it('handles connection, join_room/leave_room messages, and multi-tab close cleanup', async () => {
+  it('handles connection, pong TTL refresh, typing, join_room/leave_room, and multi-tab close cleanup', async () => {
     const wss = await startWebSocketServer();
     const socket = new EventEmitter() as EventEmitter & {
       isAlive: boolean;
@@ -160,6 +172,7 @@ describe('ws-service startWebSocketServer', () => {
     socket.close = vi.fn();
 
     mockAuthorizeAndJoinRoom.mockResolvedValueOnce(true);
+    mockRedisHlen.mockResolvedValueOnce(1);
 
     const authedReq = {
       sessionId: 'sess-1',
@@ -174,6 +187,28 @@ describe('ws-service startWebSocketServer', () => {
       'sess-1',
       expect.stringContaining('"uid":"u1"'),
     );
+    expect(mockRedisExpire).toHaveBeenCalledWith('ws:user:u1:sessions', 120);
+    expect(mockRedisSet).not.toHaveBeenCalled();
+    expect(mockPublishPresence).toHaveBeenCalledWith(['r1'], 'u1', 'online');
+
+    // Heartbeat pong refreshes TTL
+    socket.emit('pong');
+    await vi.waitFor(() => expect(mockRedisExpire).toHaveBeenCalledTimes(2));
+
+    // Typing event in joined room publishes to room channel
+    mockIsSocketInRoom.mockReturnValueOnce(true);
+    socket.emit('message', Buffer.from(JSON.stringify({ type: 'typing', roomId: 'r1', isTyping: true })));
+    await vi.waitFor(() =>
+      expect(mockRedisPublish).toHaveBeenCalledWith(
+        'room:r1',
+        expect.stringContaining('"type":"typing"'),
+      ),
+    );
+
+    // Typing event in unjoined room is ignored
+    mockIsSocketInRoom.mockReturnValueOnce(false);
+    socket.emit('message', Buffer.from(JSON.stringify({ type: 'typing', roomId: 'r-other', isTyping: true })));
+    expect(mockRedisPublish).toHaveBeenCalledTimes(1);
 
     // Emit authorized join_room and leave_room messages
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'join_room', roomId: 'r1' })));
@@ -191,13 +226,14 @@ describe('ws-service startWebSocketServer', () => {
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'leave_room', roomId: 'r1' })));
     await vi.waitFor(() => expect(mockLeaveRoom).toHaveBeenCalledWith(socket, 'r1'));
 
-    // Emit close when 0 sessions remain -> cleans up presence keys
+    // Emit close when 0 sessions remain -> deletes session hash and publishes offline presence
     mockRedisHlen.mockResolvedValueOnce(0);
     socket.emit('close', 1000, Buffer.from('normal'));
     await vi.waitFor(() => expect(mockRedisDel).toHaveBeenCalledWith('ws:user:u1:sessions'));
     expect(mockUnregisterClient).toHaveBeenCalledWith(socket);
     expect(mockRedisHdel).toHaveBeenCalledWith('ws:user:u1:sessions', 'sess-1');
-    expect(mockRedisDel).toHaveBeenCalledWith('ws-map:u1');
+    expect(mockPublishPresence).toHaveBeenCalledWith(['r1'], 'u1', 'offline');
+    expect(mockRedisDel).not.toHaveBeenCalledWith('ws-map:u1');
 
     wss.emit('close');
   });
