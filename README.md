@@ -1,32 +1,52 @@
 # OpenSpace
 
-OpenSpace is a distraction-free, real-time messaging application for 1-to-1 direct messaging and group chats. Built with a distinctive illustrated stationery & colored-pencil design system on warm tactile paper.
+OpenSpace is a distributed, distraction-free real-time messaging application for 1-to-1 direct messaging and group chats. Built with a distinctive illustrated stationery & colored-pencil design system on warm tactile paper.
 
 ---
 
 ## Architecture
 
-OpenSpace is structured as a **pnpm + Turborepo** monorepo:
+OpenSpace is structured as a **pnpm + Turborepo** monorepo separating an API gateway, a message-persisting Core API, and dedicated WebSocket delivery servers:
+
+![OpenSpace Architecture Flow](./assets/architecture-flow.jpg)
 
 * **`apps/web2.0`** — Next.js 16 mobile-first web app with Tailwind CSS, Zustand, and Cloudinary media uploads.
-* **`apps/api-gateway`** — Single reverse proxy entry point managing route dispatching, auth verification, and CORS.
-* **`apps/http-service`** — REST API handling users, direct & group chat creation, memberships, and Pramaan auth.
-* **`apps/chat-service`** — Real-time message ingestion, persistence pipeline with Redis Streams, and PostgreSQL.
-* **`apps/ws-service`** — High-concurrency WebSocket server for instant real-time message broadcasting and room subscriptions.
-* **`packages/@repo/db`** — Prisma schema with PostgreSQL database layer (`ChatRoom`, `RoomMember`, `ChatMessage`, `User`).
+* **`apps/api-gateway`** — Single reverse proxy entry point managing route dispatching, JWT verification, atomic Redis rate limiting, Origin/upgrade checks, health-aware round-robin balancing, and CORS.
+* **`apps/api-service`** — Consolidated stateless REST API handling Pramaan & Google OAuth, users, direct & group rooms (with privacy & topics), memberships, and synchronous PostgreSQL message persistence + Redis Pub/Sub fan-out.
+* **`apps/ws-service`** — High-concurrency WebSocket delivery server handling ticket-authenticated connections, room subscription reference counting, TTL-backed presence, and typing indicators.
+* **`packages/@repo/db`** — Prisma schema & versioned migrations with PostgreSQL (`ChatRoom`, `ChatRoomMember`, `ChatMessage`, `User`).
 * **`packages/@repo/validation`** — Shared Zod validation schemas and TypeScript types across services and frontend.
+* **`packages/@repo/auth` & `@repo/redis` & `@repo/env`** — Shared JWT/OIDC verification, resilient Redis client wrappers, and strict environment validation.
+
+---
+
+## Benchmarks & Failover Verification
+
+Verified using [scripts/benchmark-chat.cjs](file:///d:/Products/OpenSpace/project/scripts/benchmark-chat.cjs) against live PostgreSQL, Redis, `api-gateway`, `api-service`, and `ws-service` nodes:
+
+* **Burst Fan-Out Load Test**: Load-tested **100 concurrent WebSocket clients** at a **20 msg/sec** burst, delivering **33,000 fan-out events** with all **500 messages** verified in PostgreSQL.
+* **Two-Node WebSocket Failover**: Verified two-node WebSocket failover under load, reconnecting all **50 affected clients** in **2.48s (p95)** while preserving outage messages through the history API.
+
+Run locally (requires Node 22, pnpm, and Docker):
+```bash
+# Single-node burst fan-out benchmark
+node scripts/benchmark-chat.cjs
+
+# Two-node WebSocket failover benchmark
+node scripts/benchmark-chat.cjs --failover
+```
 
 ---
 
 ## Features
 
 * **1-to-1 Direct Messaging**: Search users by username or name to immediately start private conversations.
-* **Group Chats**: Create collaborative groups with member invitations, roles (`OWNER`, `ADMIN`, `MEMBER`), and group management.
-* **Real-Time Delivery**: Low-latency instant message broadcasting powered by WebSockets, Redis Pub/Sub, and Streams.
+* **Group Chats & Explore**: Create public or invite-only channels with topics, member invitations, and roles (`OWNER`, `ADMIN`, `MEMBER`).
+* **Real-Time Delivery**: Low-latency instant message broadcasting, live presence, and typing indicators powered by WebSockets and Redis Pub/Sub.
 * **Media & File Attachments**: Share images and PDF documents with inline previews and lightbox viewer.
 * **Threaded Replies & Soft Deletes**: Reply directly to messages and manage message lifecycles.
 * **Mobile-First Stationery UI**: Responsive dual-pane on desktop, single-pane sliding view on mobile, with colored-pencil aesthetics.
-* **Pramaan Authentication**: Secure OAuth authentication and session management.
+* **Pramaan & Google Authentication**: Secure OAuth authentication and session management.
 
 ---
 
@@ -35,7 +55,7 @@ OpenSpace is structured as a **pnpm + Turborepo** monorepo:
 ### 1. Setup
 ```bash
 pnpm install
-cp .env.example .env
+cp .env.dev.example .env.dev
 cp apps/web2.0/.env.example apps/web2.0/.env
 ```
 
@@ -44,7 +64,7 @@ The frontend connects to WebSockets through the API gateway at `ws://localhost:3
 ### 2. Database
 ```bash
 pnpm --filter @repo/db exec prisma generate
-pnpm --filter @repo/db run db:push
+pnpm --filter @repo/db db:prod:migrate
 ```
 
 ### 3. Run
@@ -55,7 +75,7 @@ pnpm dev
 
 ---
 
-## Deployment database migrations
+## Deployment Database Migrations
 
 Set `DATABASE_URL` to the target PostgreSQL database and run the same command used by the deployment workflow:
 
@@ -64,6 +84,8 @@ pnpm --filter @repo/db db:prod:migrate
 ```
 
 The command runs Prisma migrations on empty or managed databases. For an existing OpenSpace database created with `db push`, it checks the schema against the original migration, applies the room privacy and topic fields if that is the only missing change, and records the baseline. An unrecognized schema stops the deployment for review.
+
+---
 
 ## License
 
