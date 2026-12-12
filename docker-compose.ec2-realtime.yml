@@ -6,14 +6,15 @@ x-logging: &default-logging
       max-file: "3"
 
 services:
-  # ─── Realtime WebSocket Service (:3002) ────────────────────────────────────
+  # ─── Realtime WebSocket Service (:3002, private bind only) ─────────────────
   ws-service:
     <<: *default-logging
     image: anuj304/openspace:ws-service
     container_name: openspace_ws_service
     restart: unless-stopped
     ports:
-      - "3002:3002"
+      # Bind to private VPC / WireGuard IP (never 0.0.0.0 public)
+      - "${REALTIME_BIND_IP:-127.0.0.1}:3002:3002"
     environment:
       - NODE_ENV=production
       - PORT=3002

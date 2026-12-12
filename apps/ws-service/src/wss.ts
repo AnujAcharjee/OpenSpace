@@ -4,7 +4,7 @@ import { env, resolveServicePort } from '@repo/env';
 import { prisma } from '@repo/db';
 import { logger } from './logger.js';
 import type { AppWebSocket, SessionUser, AuthedRequest } from './types/wss.js';
-import { redis } from './redis.js';
+import { redis, redisSub } from './redis.js';
 import { subscriptionManager } from './subscriptionManager.js';
 
 const PORT = resolveServicePort(env.WS_SERVICE_URL);
@@ -132,6 +132,7 @@ function registerShutdownHandlers(wss: WebSocketServer) {
       }
 
       await closeServer(wss);
+      await Promise.allSettled([redis.quit(), redisSub.quit(), prisma.$disconnect()]);
       process.exit(0);
     } catch (err) {
       logger.error({ err, signal }, 'Error during WebSocket shutdown');

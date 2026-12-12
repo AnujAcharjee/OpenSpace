@@ -5,8 +5,10 @@ initEnv();
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import express, { type Request, type Response } from 'express';
+import { prisma } from '@repo/db';
 import { roomRouter } from './routes/room.js';
 import { logger } from './lib/logger.js';
+import { redis } from './lib/redis.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { userRouter } from './routes/user.js';
 import { loggingMiddleware } from './middleware/loggingMiddleware.js';
@@ -34,6 +36,16 @@ app.use(loggingMiddleware);
 
 app.get('/health', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
+});
+
+app.get('/ready', async (_req: Request, res: Response) => {
+  try {
+    await Promise.all([redis.ping(), prisma.$queryRaw`SELECT 1`]);
+    res.status(200).json({ status: 'ready' });
+  } catch (error) {
+    logger.error({ error }, 'API service readiness check failed');
+    res.status(503).json({ status: 'not_ready' });
+  }
 });
 
 

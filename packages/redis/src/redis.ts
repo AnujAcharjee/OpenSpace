@@ -1,27 +1,15 @@
-import { Redis } from 'ioredis';
+import { Redis, type RedisOptions } from 'ioredis';
 import { RedisEventHandlers } from './types.js';
 
 export function createRedisClient(url: string, handlers?: RedisEventHandlers) {
-  // const { host, port, username, password, db = 0, tls = false } = config;
+  const options: RedisOptions = {
+    maxRetriesPerRequest: 3,
+    enableReadyCheck: true,
+    connectTimeout: 10_000,
+    ...(url.startsWith('rediss://') ? { tls: {} } : {}),
+  };
 
-  // if (!host) throw new Error('Redis host is required');
-  // if (!port) throw new Error('Redis port is required');
-
-  // const options: RedisOptions = {
-  //   host,
-  //   port,
-  //   username,
-  //   password,
-  //   db,
-  //   tls: tls ? {} : undefined,
-  //   maxRetriesPerRequest: 3,
-  //   enableReadyCheck: true,
-  //   connectTimeout: 10000,
-  // };
-
-  // const redis = new Redis(options);
-
-  const redis = new Redis(url);
+  const redis = new Redis(url, options);
 
   redis.on('connect', () => handlers?.onConnect?.());
   redis.on('ready', () => handlers?.onReady?.());
@@ -38,9 +26,17 @@ export function redisShutdown(redis: Redis) {
     if (isShuttingDown) return;
     isShuttingDown = true;
 
-    await redis.quit();
+    try {
+      await redis.quit();
+    } catch {
+      redis.disconnect();
+    }
   };
 
-  process.on('SIGTERM', handleShutdown);
-  process.on('SIGINT', handleShutdown);
+  process.once('SIGTERM', () => {
+    void handleShutdown();
+  });
+  process.once('SIGINT', () => {
+    void handleShutdown();
+  });
 }

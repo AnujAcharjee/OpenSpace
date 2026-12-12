@@ -1,17 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
 
-const { mockIncr, mockPexpire, mockPttl } = vi.hoisted(() => ({
-  mockIncr: vi.fn(),
-  mockPexpire: vi.fn(),
-  mockPttl: vi.fn(),
+const { mockEval } = vi.hoisted(() => ({
+  mockEval: vi.fn(),
 }));
 
 vi.mock('../lib/redis.js', () => ({
   redis: {
-    incr: mockIncr,
-    pexpire: mockPexpire,
-    pttl: mockPttl,
+    eval: mockEval,
   },
 }));
 
@@ -36,51 +32,52 @@ function createMockRes() {
   return { res: res as Response, headers };
 }
 
-describe('rateLimit middleware', () => {
+describe('rateLimit middleware (atomic Lua + route buckets)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('allows request within limit, sets expiry on first hit, and sets rate limit headers', async () => {
-    mockIncr.mockResolvedValue(1);
-    mockPttl.mockResolvedValue(60_000);
+  it('allows request within limit using atomic Lua script and route bucket key', async () => {
+    mockEval.mockResolvedValue([1, 60_000]);
 
-    const middleware = rateLimit({ windowMs: 60_000, max: 10 });
+    const middleware = rateLimit({ windowMs: 60_000, max: 10, bucket: 'chat' });
     const req = { ip: '127.0.0.1' } as Request;
     const { res, headers } = createMockRes();
     const next = vi.fn() as unknown as NextFunction;
 
     await middleware(req, res, next);
 
-    expect(mockIncr).toHaveBeenCalledWith('rate-limit:api-gateway:127.0.0.1');
-    expect(mockPexpire).toHaveBeenCalledWith('rate-limit:api-gateway:127.0.0.1', 60_000);
+    expect(mockEval).toHaveBeenCalledWith(
+      expect.stringContaining('INCR'),
+      1,
+      'rate-limit:api-gateway:chat:127.0.0.1',
+      '60000',
+    );
     expect(headers['x-ratelimit-limit']).toBe('10');
     expect(headers['x-ratelimit-remaining']).toBe('9');
     expect(next).toHaveBeenCalledOnce();
   });
 
   it('returns 429 when request count exceeds max', async () => {
-    mockIncr.mockResolvedValue(11);
-    mockPttl.mockResolvedValue(30_000);
+    mockEval.mockResolvedValue([11, 30_000]);
 
-    const middleware = rateLimit({ windowMs: 60_000, max: 10, key: () => 'user-1' });
+    const middleware = rateLimit({ windowMs: 60_000, max: 10, bucket: 'auth', key: () => 'user-1' });
     const req = {} as Request;
     const { res, headers } = createMockRes();
     const next = vi.fn() as unknown as NextFunction;
 
     await middleware(req, res, next);
 
-    expect(mockPexpire).not.toHaveBeenCalled();
     expect(headers['x-ratelimit-remaining']).toBe('0');
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({ success: false, error: 'Too many requests' });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('returns 503 if Redis throws an error', async () => {
-    mockIncr.mockRejectedValue(new Error('Redis connection lost'));
+  it('returns 503 on Redis error when failOpen is false', async () => {
+    mockEval.mockRejectedValue(new Error('Redis connection lost'));
 
-    const middleware = rateLimit({ windowMs: 60_000, max: 10 });
+    const middleware = rateLimit({ windowMs: 60_000, max: 10, bucket: 'auth', failOpen: false });
     const req = { ip: '10.0.0.1' } as Request;
     const { res } = createMockRes();
     const next = vi.fn() as unknown as NextFunction;
@@ -93,5 +90,19 @@ describe('rateLimit middleware', () => {
       error: 'Rate limit service unavailable',
     });
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('fails open on Redis error when failOpen is true (default)', async () => {
+    mockEval.mockRejectedValue(new Error('Redis blip'));
+
+    const middleware = rateLimit({ windowMs: 60_000, max: 10, bucket: 'chat' });
+    const req = { ip: '10.0.0.1' } as Request;
+    const { res } = createMockRes();
+    const next = vi.fn() as unknown as NextFunction;
+
+    await middleware(req, res, next);
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
   });
 });

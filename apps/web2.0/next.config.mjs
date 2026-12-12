@@ -49,7 +49,7 @@ const apiGatewayUrl =
   "http://localhost:3005"
 
 const nextConfig = {
-  transpilePackages: ["@repo/validation", "@repo/auth"],
+  transpilePackages: ["@repo/validation"],
   async rewrites() {
     return [
       {

@@ -157,7 +157,7 @@
 
 ## Phase 6: Operational Resilience, Docker & Zero-Downtime CI/CD
 
-- [ ] **6.1 Atomic route-scoped rate limiter & Redis resilience**
+- [x] **6.1 Atomic route-scoped rate limiter & Redis resilience**
   - **Files**: `apps/api-gateway/src/middleware/rateLimit.ts`, `packages/redis/src/redis.ts`
   - **Changes**:
     - Namespace Redis keys per route group (`rate-limit:api-gateway:<bucket>:<identity>`) so `/auth` traffic does not exhaust `/chat` limits.
@@ -165,13 +165,13 @@
     - Add configurable `failOpen` mode (default `true` for read/chat routes with error logging, `false` optional for sensitive `/auth` endpoints).
     - Enable `connectTimeout`, `maxRetriesPerRequest`, `enableReadyCheck`, and TLS handling in `packages/redis/src/redis.ts`; wire `redisShutdown()` into every service.
 
-- [ ] **6.2 Readiness probes & health-aware load balancing**
+- [x] **6.2 Readiness probes & health-aware load balancing**
   - **Files**: `apps/api-gateway/src/index.ts`, `apps/api-service/src/index.ts`, `apps/ws-service/src/wss.ts`, `apps/api-gateway/src/proxy/roundRobin.ts`
   - **Changes**:
     - Keep `/health` as fast liveness (`200`) and add `/ready` probing PostgreSQL (`SELECT 1`) and/or Redis (`PING`), returning `503` if degraded.
     - Add passive/active health tracking to `roundRobin.ts` so unreachable downstream URLs are temporarily skipped.
 
-- [ ] **6.3 Slim Node 22 Docker builds, private EC2 networking & zero-downtime deploy**
+- [x] **6.3 Slim Node 22 Docker builds, private EC2 networking & zero-downtime deploy**
   - **Files**: `Dockerfile`, `docker-compose.ec2-realtime.yml`, `docker-compose.full.yml`, `.github/workflows/deploy.yml`, `apps/web2.0/constants/env.ts`, `apps/web2.0/next.config.mjs`
   - **Changes**:
     - Upgrade `Dockerfile` from `node:20-alpine` to `node:22-alpine` (matching CI) and use `turbo prune <app> --docker` so each service image contains only its pruned dependencies and build artifacts.

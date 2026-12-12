@@ -6,6 +6,7 @@ import cors from 'cors';
 import express from 'express';
 
 import { logger } from './lib/logger.js';
+import { redis } from './lib/redis.js';
 import { requestId } from './middleware/requestId.js';
 import { loggingMiddleware } from './middleware/loggingMiddleware.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -38,29 +39,39 @@ app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+app.get('/ready', async (_req, res) => {
+  try {
+    await redis.ping();
+    res.status(200).json({ status: 'ready' });
+  } catch (error) {
+    logger.error({ error }, 'Gateway readiness check failed');
+    res.status(503).json({ status: 'not_ready' });
+  }
+});
+
 app.use(
   '/api/v1/auth',
-  rateLimit({ windowMs: 60_000, max: 120 }),
+  rateLimit({ windowMs: 60_000, max: 120, bucket: 'auth', failOpen: false }),
   createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(
   '/api/v1/users',
-  rateLimit({ windowMs: 60_000, max: 300 }),
+  rateLimit({ windowMs: 60_000, max: 300, bucket: 'users', failOpen: true }),
   authenticateRequest,
   createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(
   '/api/v1/rooms',
-  rateLimit({ windowMs: 60_000, max: 300 }),
+  rateLimit({ windowMs: 60_000, max: 300, bucket: 'rooms', failOpen: true }),
   authenticateRequest,
   createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(
   '/api/v1/chat',
-  rateLimit({ windowMs: 60_000, max: 600 }),
+  rateLimit({ windowMs: 60_000, max: 600, bucket: 'chat', failOpen: true }),
   authenticateRequest,
   createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );

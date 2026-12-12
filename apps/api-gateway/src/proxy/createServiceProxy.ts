@@ -19,14 +19,19 @@ export function createServiceProxy({
   ws,
 }: ServiceProxyOptions) {
   const pickTarget = roundRobin(urls);
+  const selectedTargets = new WeakMap<object, string>();
 
   return createProxyMiddleware({
     changeOrigin: true,
     ws: Boolean(ws),
     ...(ws ? {} : { proxyTimeout: 12_000, timeout: 12_000 }),
 
-    router: () => {
-      return pickTarget();
+    router: (req: unknown) => {
+      const target = pickTarget();
+      if (req && typeof req === 'object') {
+        selectedTargets.set(req, target);
+      }
+      return target;
     },
 
     pathRewrite: (_path: string, req: unknown) => {
@@ -91,11 +96,16 @@ export function createServiceProxy({
 
       error(err: Error, req: unknown) {
         const r = req as Request;
+        const failedTarget = req && typeof req === 'object' ? selectedTargets.get(req) : undefined;
+        if (failedTarget) {
+          pickTarget.markUnhealthy(failedTarget);
+        }
 
         logger.error(
           {
             url: r?.originalUrl,
             method: r?.method,
+            target: failedTarget,
             err,
           },
           'Proxy forwarding error',

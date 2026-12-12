@@ -12,8 +12,16 @@ const webEnvSchema = z.object({
     .trim()
     .optional()
     .transform((value) => (value === "" ? undefined : value)),
-  NEXT_PUBLIC_GA_MEASUREMENT_ID: nonEmptyString,
-  NEXT_PUBLIC_GTM_ID: nonEmptyString,
+  NEXT_PUBLIC_GA_MEASUREMENT_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
+  NEXT_PUBLIC_GTM_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
 })
 
 const parsed = webEnvSchema.safeParse({
