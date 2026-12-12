@@ -124,9 +124,9 @@ export function getEnv(key: string, defaultValue?: string): string {
   throw new Error(`[@repo/env] Missing required environment variable: ${key}`);
 }
 
-export const isDev = () => env.NODE_ENV !== 'production';
-export const isProd = () => env.NODE_ENV === 'production';
-export const isCloud = () => env.ENV_TARGET === 'cloud' || env.NODE_ENV === 'production';
+export const isDev = () => !isProd();
+export const isProd = () => process.env.NODE_ENV === 'production';
+export const isCloud = () => process.env.ENV_TARGET === 'cloud' || isProd();
 export const isLocal = () => !isCloud();
 
 const nonEmptyString = z.string().trim().min(1);
@@ -139,19 +139,38 @@ const optionalUrl = z.preprocess(
   z.string().trim().url().optional(),
 );
 
-export const envSchema = z.object({
+const serviceEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']),
-  ENV_TARGET: optionalNonEmptyString,
   PORT: z.preprocess(
     (value) => (value === '' || value === undefined ? undefined : Number(value)),
     z.number().int().positive().optional(),
   ),
 
-  DATABASE_URL: nonEmptyString,
   REDIS_URL: nonEmptyString,
+  GATEWAY_INTERNAL_SECRET: nonEmptyString,
+});
 
+const webServiceEnvSchema = serviceEnvSchema.extend({
   JWT_SECRET: nonEmptyString,
   ACCESS_TOKEN_COOKIE_NAME: nonEmptyString,
+  PRAMAAN_SERVER_URL: z.string().trim().url(),
+  PRAMAAN_CLIENT_ID: nonEmptyString,
+  WEB_APP_URL: z.string().trim().url(),
+  CORS_ORIGINS: optionalNonEmptyString,
+});
+
+const gatewayEnvSchema = webServiceEnvSchema.extend({
+  API_GATEWAY_URL: optionalUrl,
+  API_SERVICE_URL: optionalUrl,
+  API_SERVICE_URLS: optionalNonEmptyString,
+  HTTP_SERVICE_URL: optionalUrl,
+  HTTP_SERVICE_URLS: optionalNonEmptyString,
+  WS_SERVICE_URL: optionalUrl,
+  WS_SERVICE_URLS: optionalNonEmptyString,
+});
+
+const apiEnvSchema = webServiceEnvSchema.extend({
+  DATABASE_URL: nonEmptyString,
   COOKIE_DOMAIN: optionalNonEmptyString,
   COOKIE_SAME_SITE: z.preprocess(
     (value) =>
@@ -163,52 +182,41 @@ export const envSchema = z.object({
     z.enum(['lax', 'strict', 'none']).optional(),
   ),
 
-  GATEWAY_INTERNAL_SECRET: nonEmptyString,
-
-  PRAMAAN_SERVER_URL: z.string().trim().url(),
-  PRAMAAN_CLIENT_ID: nonEmptyString,
   PRAMAAN_CLIENT_SECRET: nonEmptyString,
-  PRAMAAN_SECRET: optionalNonEmptyString,
-  OPENSPACE_SECRET: optionalNonEmptyString,
   CALLBACK_URL: z.string().trim().url(),
 
   GOOGLE_CLIENT_ID: optionalNonEmptyString,
   GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
   GOOGLE_CALLBACK_URL: optionalUrl,
 
-  WEB_APP_URL: z.string().trim().url(),
-  CORS_ORIGINS: optionalNonEmptyString,
   API_GATEWAY_URL: z.string().trim().url(),
-
   API_SERVICE_URL: optionalUrl,
-  API_SERVICE_URLS: optionalNonEmptyString,
   HTTP_SERVICE_URL: optionalUrl,
-  HTTP_SERVICE_URLS: optionalNonEmptyString,
-  CHAT_SERVICE_URL: optionalUrl,
-  CHAT_SERVICE_URLS: optionalNonEmptyString,
-  WS_SERVICE_URL: optionalUrl,
-  WS_SERVICE_URLS: optionalNonEmptyString,
+});
 
+const wsEnvSchema = serviceEnvSchema.extend({
+  DATABASE_URL: nonEmptyString,
+  WS_SERVICE_URL: optionalUrl,
   INSTANCE_NAME: optionalNonEmptyString,
 });
 
-export type Env = z.infer<typeof envSchema>;
-
-export function parseEnv(rawEnv: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(rawEnv);
+function parseEnv<T extends z.ZodTypeAny>(schema: T, service: string, rawEnv: NodeJS.ProcessEnv): z.output<T> {
+  const result = schema.safeParse(rawEnv);
   if (!result.success) {
     const details = result.error.issues
       .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
       .join('\n');
-    throw new Error(`[@repo/env] Invalid or missing environment variables:\n${details}`);
+    throw new Error(`[@repo/env] Invalid or missing environment variables for ${service}:\n${details}`);
   }
   return result.data;
 }
 
-export const env: Env = parseEnv();
+export const parseGatewayEnv = (rawEnv = process.env) => parseEnv(gatewayEnvSchema, 'api-gateway', rawEnv);
+export const parseApiEnv = (rawEnv = process.env) => parseEnv(apiEnvSchema, 'api-service', rawEnv);
+export const parseWsEnv = (rawEnv = process.env) => parseEnv(wsEnvSchema, 'ws-service', rawEnv);
 
-export function resolveServicePort(serviceUrl?: string): number {
-  if (env.PORT) return env.PORT;
+export function resolveServicePort(port: number | undefined, serviceUrl?: string): number {
+  if (port) return port;
   if (serviceUrl) {
     const parsedPort = Number(new URL(serviceUrl).port);
     if (Number.isInteger(parsedPort) && parsedPort > 0) {
@@ -218,12 +226,7 @@ export function resolveServicePort(serviceUrl?: string): number {
   throw new Error('[@repo/env] Missing PORT and unable to derive port from service URL');
 }
 
-export function getAllowedCorsOrigins(): string[] {
-  const configured = env.CORS_ORIGINS
-    ? env.CORS_ORIGINS.split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-    : [];
-
-  return Array.from(new Set([env.WEB_APP_URL, ...configured]));
+export function getAllowedCorsOrigins(webAppUrl: string, corsOrigins = ''): string[] {
+  const configured = corsOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
+  return Array.from(new Set([webAppUrl, ...configured]));
 }

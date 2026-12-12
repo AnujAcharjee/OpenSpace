@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IncomingMessage } from 'http';
 import type { Socket } from 'net';
 
+vi.mock('../lib/redis.js', () => ({ redis: {} }));
+
 vi.mock('../lib/logger.js', () => ({
   logger: {
     warn: vi.fn(),

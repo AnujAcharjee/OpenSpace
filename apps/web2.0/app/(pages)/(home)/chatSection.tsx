@@ -220,12 +220,12 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                 Welcome to OpenSpace{user?.name ? `, ${user.name}` : ""}
               </h2>
               <p className="text-xs text-ink-muted leading-relaxed">
-                A simple, private 1-to-1 and group chat app drawn on tactile stationery.
+                A simple, private 1-to-1 and group chat application.
               </p>
             </div>
 
             <div className="pt-2 text-xs text-ink-muted">
-              Select a conversation from the sidebar or click <span className="font-semibold text-[var(--pencil-teal)]">+</span> to start a new chat.
+              Select a conversation from the sidebar or click <span className="font-semibold text-[var(--pencil-teal)]">" + "</span> to start a new chat.
             </div>
           </div>
         </Card>

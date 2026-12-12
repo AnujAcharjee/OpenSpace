@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
+import { roomJoinedPayloadSchema, roomUpdatedPayloadSchema } from '@repo/validation';
 
 const { mockPrisma, mockRedis } = vi.hoisted(() => ({
   mockPrisma: {
@@ -245,5 +246,50 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
         createMockRes(),
       ),
     ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('keeps creator and member emails out of room responses and live room payloads', async () => {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    const roomId = 'a0000000-0000-4000-8000-000000000001';
+    const owner = {
+      id: 'b0000000-0000-4000-8000-000000000001',
+      username: 'owner',
+      email: 'owner@example.test',
+      createdAt: now,
+      updatedAt: now,
+    };
+    mockPrisma.chatRoom.findUnique.mockResolvedValueOnce({
+      id: roomId,
+      type: 'GROUP',
+      isPrivate: false,
+      creatorId: owner.id,
+      creator: owner,
+      members: [{
+        id: 'c0000000-0000-4000-8000-000000000001',
+        roomId,
+        userId: owner.id,
+        role: 'OWNER',
+        createdAt: now,
+        user: owner,
+      }],
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const response = createMockRes();
+    await getRoom({ user: { id: 'visitor' }, params: { id: roomId } } as unknown as Request, response);
+    const { room } = vi.mocked(response.json).mock.calls[0]![0].data;
+    expect(room.creator.username).toBe(owner.username);
+    expect(room.creator).not.toHaveProperty('email');
+    expect(room.members[0].user).not.toHaveProperty('email');
+
+    // Messages from an API node still running the previous version may carry email fields.
+    const legacyRoom = {
+      ...room,
+      creator: { ...room.creator, email: owner.email },
+      members: [{ ...room.members[0], user: { ...room.members[0].user, email: owner.email } }],
+    };
+    expect(roomJoinedPayloadSchema.parse({ room: legacyRoom }).room).toEqual(room);
+    expect(roomUpdatedPayloadSchema.parse({ room: legacyRoom }).room).toEqual(room);
   });
 });

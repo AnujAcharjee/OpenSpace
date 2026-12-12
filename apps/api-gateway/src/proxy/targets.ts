@@ -1,4 +1,4 @@
-import { env } from '@repo/env';
+import { env } from '../lib/env.js';
 
 function parseUrls(value: string | undefined): string[] {
   if (!value) return [];

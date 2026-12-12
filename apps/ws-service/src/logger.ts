@@ -1,4 +1,4 @@
-import { env } from '@repo/env';
+import { env } from './env.js';
 import { createLogger, AppLogger } from '@repo/logger';
 
 const isDev = env.NODE_ENV === 'development';

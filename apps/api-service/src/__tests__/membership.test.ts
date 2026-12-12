@@ -4,16 +4,9 @@ import type { Request, Response } from 'express';
 const { mockRedis, mockPrisma } = vi.hoisted(() => ({
   mockRedis: {
     sismember: vi.fn(),
-    sadd: vi.fn(),
-    smembers: vi.fn(),
-    expire: vi.fn().mockResolvedValue(1),
-    publish: vi.fn(),
   },
   mockPrisma: {
     chatRoomMember: {
-      findUnique: vi.fn(),
-    },
-    chatRoom: {
       findUnique: vi.fn(),
     },
     chatMessage: {
@@ -53,52 +46,15 @@ describe('API Service - Membership & Message Visibility', () => {
     vi.clearAllMocks();
   });
 
-  describe('isUserInRoom (Self-Healing Cache & DB Fallback)', () => {
-    it('should return true immediately if user is present in Redis membership set', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(1);
+  it('requires a current database membership even if Redis still contains the user', async () => {
+    mockRedis.sismember.mockResolvedValueOnce(1);
+    mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
 
-      const result = await isUserInRoom('room-1', 'user-1');
-
-      expect(result).toBe(true);
-      expect(mockRedis.sismember).toHaveBeenCalledWith('room:room-1:members', 'user-1');
-      expect(mockPrisma.chatRoomMember.findUnique).not.toHaveBeenCalled();
-    });
-
-    it('should fallback to Prisma and hydrate Redis set if cache missed but DB has membership', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(0);
-      mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce({
-        id: 'member-1',
-        roomId: 'room-1',
-        userId: 'user-1',
-      });
-      mockRedis.sadd.mockResolvedValueOnce(1);
-      mockRedis.expire.mockResolvedValueOnce(1);
-
-      const result = await isUserInRoom('room-1', 'user-1');
-
-      expect(result).toBe(true);
-      expect(mockRedis.sismember).toHaveBeenCalledWith('room:room-1:members', 'user-1');
-      expect(mockPrisma.chatRoomMember.findUnique).toHaveBeenCalledWith({
-        where: {
-          roomId_userId: {
-            roomId: 'room-1',
-            userId: 'user-1',
-          },
-        },
-      });
-      expect(mockRedis.sadd).toHaveBeenCalledWith('room:room-1:members', 'user-1');
-      expect(mockRedis.expire).toHaveBeenCalledWith('room:room-1:members', 86400);
-    });
-
-    it('should return false if user is neither in Redis nor in DB', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(0);
-      mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
-      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(null);
-
-      const result = await isUserInRoom('room-1', 'non-member-user');
-
-      expect(result).toBe(false);
-      expect(mockRedis.sadd).not.toHaveBeenCalled();
+    expect(await isUserInRoom('room-1', 'user-1')).toBe(false);
+    expect(mockRedis.sismember).not.toHaveBeenCalled();
+    expect(mockPrisma.chatRoomMember.findUnique).toHaveBeenCalledWith({
+      where: { roomId_userId: { roomId: 'room-1', userId: 'user-1' } },
+      select: { id: true },
     });
   });
 
@@ -124,9 +80,7 @@ describe('API Service - Membership & Message Visibility', () => {
     });
 
     it('should return 403 if requester is not a member of the room', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(0);
       mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
-      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(null);
 
       const req = {
         params: { roomId: 'room-1' },
@@ -147,7 +101,7 @@ describe('API Service - Membership & Message Visibility', () => {
     });
 
     it('should return 200 with messages if requester is a verified member', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(1);
+      mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce({ id: 'member-1' });
       mockPrisma.chatMessage.findMany.mockResolvedValueOnce([
         {
           id: 'msg-1',

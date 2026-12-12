@@ -1,3 +1,5 @@
+name: openspace-dev
+
 services:
   # ─── PostgreSQL Database (Alpine) ─────────────────────────────────────────
   postgres:

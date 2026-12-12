@@ -9,7 +9,7 @@ const mockEnv = vi.hoisted(() => ({
   WS_SERVICE_URL: undefined as string | undefined,
 }));
 
-vi.mock('@repo/env', () => ({
+vi.mock('../lib/env.js', () => ({
   env: mockEnv,
 }));
 

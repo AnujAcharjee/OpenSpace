@@ -1,6 +1,5 @@
-import { env, getAllowedCorsOrigins, initEnv, resolveServicePort } from '@repo/env';
-
-initEnv();
+import { getAllowedCorsOrigins, resolveServicePort } from '@repo/env';
+import { env } from './lib/env.js';
 
 import cors from 'cors';
 import express from 'express';
@@ -16,8 +15,8 @@ import { createServiceProxy } from './proxy/createServiceProxy.js';
 import { createWsUpgradeHandler } from './proxy/wsUpgradeHandler.js';
 import { getApiServiceUrls, getWsServiceUrls } from './proxy/targets.js';
 
-const PORT = resolveServicePort(env.API_GATEWAY_URL);
-const allowedOrigins = getAllowedCorsOrigins();
+const PORT = resolveServicePort(env.PORT, env.API_GATEWAY_URL);
+const allowedOrigins = getAllowedCorsOrigins(env.WEB_APP_URL, env.CORS_ORIGINS);
 const internalSecret = env.GATEWAY_INTERNAL_SECRET;
 
 const apiServiceUrls = getApiServiceUrls();

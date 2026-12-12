@@ -33,10 +33,11 @@ __tests__
 
 # Logs & Environment Files
 *.log
-.env
-.env.local
-.env.*.local
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.dev.example
+!**/.env.production.example
 
 # Docs & OS Files
 *.md

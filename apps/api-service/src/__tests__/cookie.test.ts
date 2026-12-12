@@ -1,11 +1,20 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { env } from '@repo/env';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { env } from '../lib/env.js';
 import {
   getCookieDomain,
   getCookieSameSite,
   getAuthCookieOptions,
   getClearAuthCookieOptions,
 } from '../utils/cookie.js';
+
+vi.mock('../lib/env.js', () => ({
+  env: {
+    NODE_ENV: 'test',
+    WEB_APP_URL: 'http://localhost:3000',
+    COOKIE_DOMAIN: undefined,
+    COOKIE_SAME_SITE: undefined,
+  },
+}));
 
 describe('Cookie utils', () => {
   const originalEnv = { ...env };

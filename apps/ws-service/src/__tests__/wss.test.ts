@@ -54,12 +54,15 @@ vi.mock('ws', async () => {
   return { WebSocketServer: MockWebSocketServer };
 });
 
-vi.mock('@repo/env', () => ({
+vi.mock('../env.js', () => ({
   env: {
     WS_SERVICE_URL: 'http://localhost:3002',
     INSTANCE_NAME: 'ws-test-1',
     GATEWAY_INTERNAL_SECRET: 'test-gateway-secret',
   },
+}));
+
+vi.mock('@repo/env', () => ({
   resolveServicePort: () => 0,
 }));
 
@@ -88,6 +91,7 @@ vi.mock('../subscriptionManager.js', () => ({
     unregisterClient: mockUnregisterClient,
     authorizeAndJoinRoom: mockAuthorizeAndJoinRoom,
     isSocketInRoom: mockIsSocketInRoom,
+    isRoomMember: vi.fn().mockResolvedValue(true),
     getSocketRoomIds: mockGetSocketRoomIds,
     publishPresence: mockPublishPresence,
     joinRoom: mockJoinRoom,

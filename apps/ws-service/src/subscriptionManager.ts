@@ -21,6 +21,7 @@ export class SubscriptionManager {
   private roomSockets = new Map<string, Set<AppWebSocket>>();
   private userSockets = new Map<string, Set<AppWebSocket>>();
   private socketRooms = new WeakMap<AppWebSocket, Set<string>>();
+  private roomDeliveries = new Map<string, Promise<void>>();
   private isListening = false;
 
   public initRedisListener(): void {
@@ -30,13 +31,13 @@ export class SubscriptionManager {
       try {
         if (channel.startsWith('room:')) {
           const roomId = channel.slice('room:'.length);
-          this.handleRoomMessage(roomId, message);
+          this.enqueueRoomMessage(roomId, message);
           return;
         }
 
         if (channel.startsWith('user:')) {
           const userId = channel.slice('user:'.length);
-          this.handleUserMessage(userId, message);
+          void this.handleUserMessage(userId, message);
           return;
         }
 
@@ -53,7 +54,17 @@ export class SubscriptionManager {
     logger.info('SubscriptionManager Redis listener initialized');
   }
 
-  private handleRoomMessage(roomId: string, rawMessage: string): void {
+  private enqueueRoomMessage(roomId: string, rawMessage: string): void {
+    // Preserve Pub/Sub order for this room while checking recipients in PostgreSQL.
+    const previous = this.roomDeliveries.get(roomId) ?? Promise.resolve();
+    const delivery = previous.then(() => this.handleRoomMessage(roomId, rawMessage));
+    this.roomDeliveries.set(roomId, delivery);
+    void delivery.finally(() => {
+      if (this.roomDeliveries.get(roomId) === delivery) this.roomDeliveries.delete(roomId);
+    });
+  }
+
+  private async handleRoomMessage(roomId: string, rawMessage: string): Promise<void> {
     const sockets = this.roomSockets.get(roomId);
     if (!sockets || sockets.size === 0) {
       return;
@@ -136,8 +147,31 @@ export class SubscriptionManager {
 
       const wsStrMessage = JSON.stringify(wsMessage);
       const typingSenderId = wsMessage.type === 'typing' ? wsMessage.payload.userId : null;
+      const recipients = [...sockets];
+      const memberIds = new Set<string>();
+      if (wsMessage.type !== 'room_deleted') {
+        const userIds = [...new Set(recipients.map((client) => client.user.id))];
+        const memberships = await prisma.chatRoomMember.findMany({
+          where: { roomId, userId: { in: userIds } },
+          select: { userId: true },
+        });
+        for (const { userId } of memberships) memberIds.add(userId);
+      }
 
-      for (const client of sockets) {
+      for (const client of recipients) {
+        if (!this.isSocketInRoom(client, roomId)) continue;
+        if (wsMessage.type === 'room_deleted') {
+          this.evictRoomSocket(client, roomId);
+        } else if (!memberIds.has(client.user.id)) {
+          this.evictRoomSocket(client, roomId);
+          if (client.readyState === WebSocket.OPEN) {
+            client.send(JSON.stringify({
+              type: 'room_member_removed',
+              payload: { roomId, removedUserId: client.user.id, removedUsername: client.user.username },
+            }));
+          }
+          continue;
+        }
         if (typingSenderId && client.user?.id === typingSenderId) {
           continue;
         }
@@ -151,11 +185,17 @@ export class SubscriptionManager {
         'Dispatched room message to local subscribers',
       );
     } catch (err) {
-      logger.error({ err, roomId, rawMessage }, 'Failed to parse room message');
+      logger.error({ err, roomId }, 'Failed to dispatch room message');
     }
   }
 
-  private handleUserMessage(userId: string, rawMessage: string): void {
+  private evictRoomSocket(client: AppWebSocket, roomId: string): void {
+    void this.leaveRoom(client, roomId).catch((error) => {
+      logger.warn({ error, roomId }, 'Failed to unsubscribe from room channel');
+    });
+  }
+
+  private async handleUserMessage(userId: string, rawMessage: string): Promise<void> {
     const sockets = this.userSockets.get(userId);
     if (!sockets || sockets.size === 0) {
       return;
@@ -167,11 +207,13 @@ export class SubscriptionManager {
 
       if (raw.type === 'room_member_removed' || (!raw.type && raw.removedUserId)) {
         const payload = roomMemberRemovedPayloadSchema.safeParse(raw.payload ?? raw);
-        if (payload.success) {
+        if (payload.success && payload.data.removedUserId === userId) {
+          if (await this.isRoomMember(payload.data.roomId, userId)) return;
           wsMessage = {
             type: 'room_member_removed',
             payload: payload.data,
           };
+          for (const client of sockets) this.evictRoomSocket(client, payload.data.roomId);
         }
       } else if (raw.type === 'notification') {
         const payload = notificationPayloadSchema.safeParse(raw.payload ?? raw);
@@ -184,13 +226,14 @@ export class SubscriptionManager {
       } else if (raw.type === 'room_joined') {
         const payload = roomJoinedPayloadSchema.safeParse(raw.payload ?? raw);
         if (payload.success) {
+          if (!await this.isRoomMember(payload.data.room.id, userId)) return;
           wsMessage = {
             type: 'room_joined',
             payload: payload.data,
           };
           // Auto-join this socket to the room channel
           for (const client of sockets) {
-            void this.joinRoom(client, payload.data.room.id);
+            await this.joinRoom(client, payload.data.room.id);
           }
         }
       } else if (raw.type === 'room_deleted') {
@@ -200,6 +243,7 @@ export class SubscriptionManager {
             type: 'room_deleted',
             payload: payload.data,
           };
+          for (const client of sockets) this.evictRoomSocket(client, payload.data.roomId);
         }
 
       }
@@ -231,7 +275,7 @@ export class SubscriptionManager {
       const raw = JSON.parse(rawMessage);
       const roomId = raw.roomId;
       if (roomId) {
-        this.handleRoomMessage(roomId, rawMessage);
+        this.enqueueRoomMessage(roomId, rawMessage);
       }
     } catch (err) {
       logger.error({ err, rawMessage }, 'Failed to parse legacy global message');
@@ -295,17 +339,6 @@ export class SubscriptionManager {
       return false;
     }
 
-    const cacheKey = `room:${roomId}:members`;
-
-    try {
-      const isCachedMember = await redis.sismember(cacheKey, userId);
-      if (isCachedMember === 1) {
-        return true;
-      }
-    } catch (err) {
-      logger.warn({ err, roomId, userId }, 'Redis membership cache lookup failed, falling back to DB');
-    }
-
     const member = await prisma.chatRoomMember.findUnique({
       where: {
         roomId_userId: { roomId, userId },
@@ -313,32 +346,7 @@ export class SubscriptionManager {
       select: { id: true },
     });
 
-    if (member) {
-      try {
-        await redis.sadd(cacheKey, userId);
-        await redis.expire(cacheKey, 86400);
-      } catch (err) {
-        logger.warn({ err, roomId, userId }, 'Failed to hydrate Redis membership cache');
-      }
-      return true;
-    }
-
-    const room = await prisma.chatRoom.findUnique({
-      where: { id: roomId },
-      select: { creatorId: true },
-    });
-
-    if (room?.creatorId === userId) {
-      try {
-        await redis.sadd(cacheKey, userId);
-        await redis.expire(cacheKey, 86400);
-      } catch (err) {
-        logger.warn({ err, roomId, userId }, 'Failed to hydrate Redis creator membership cache');
-      }
-      return true;
-    }
-
-    return false;
+    return Boolean(member);
   }
 
   public async authorizeAndJoinRoom(ws: AppWebSocket, roomId: string): Promise<boolean> {
@@ -358,11 +366,10 @@ export class SubscriptionManager {
 
   public async joinRoom(ws: AppWebSocket, roomId: string): Promise<void> {
     let roomSet = this.roomSockets.get(roomId);
+    const needsSubscription = !roomSet;
     if (!roomSet) {
       roomSet = new Set();
       this.roomSockets.set(roomId, roomSet);
-      await redisSub.subscribe(`room:${roomId}`);
-      logger.debug({ roomId }, 'Subscribed to Redis room channel');
     }
     roomSet.add(ws);
 
@@ -372,9 +379,14 @@ export class SubscriptionManager {
       this.socketRooms.set(ws, clientRooms);
     }
     clientRooms.add(roomId);
+    if (needsSubscription) {
+      await redisSub.subscribe(`room:${roomId}`);
+      logger.debug({ roomId }, 'Subscribed to Redis room channel');
+    }
   }
 
   public async leaveRoom(ws: AppWebSocket, roomId: string): Promise<void> {
+    this.socketRooms.get(ws)?.delete(roomId);
     const roomSet = this.roomSockets.get(roomId);
     if (roomSet) {
       roomSet.delete(ws);
@@ -385,10 +397,6 @@ export class SubscriptionManager {
       }
     }
 
-    const clientRooms = this.socketRooms.get(ws);
-    if (clientRooms) {
-      clientRooms.delete(roomId);
-    }
   }
 
   public isSocketInRoom(ws: AppWebSocket, roomId: string): boolean {

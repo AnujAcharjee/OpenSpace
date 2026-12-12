@@ -1,6 +1,5 @@
-import { env, getAllowedCorsOrigins, initEnv, resolveServicePort } from '@repo/env';
-
-initEnv();
+import { getAllowedCorsOrigins, resolveServicePort } from '@repo/env';
+import { env } from './lib/env.js';
 
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -17,13 +16,13 @@ import { chatRouter } from './routes/chat.js';
 import { requireGatewaySecret } from './middleware/requireGatewaySecret.js';
 import { attachUserContext } from './middleware/attachUserContext.js';
 
-const PORT = resolveServicePort(env.API_SERVICE_URL ?? env.HTTP_SERVICE_URL);
+const PORT = resolveServicePort(env.PORT, env.API_SERVICE_URL ?? env.HTTP_SERVICE_URL);
 
 const app = express();
 
 app.use(
   cors({
-    origin: getAllowedCorsOrigins(),
+    origin: getAllowedCorsOrigins(env.WEB_APP_URL, env.CORS_ORIGINS),
     credentials: true,
   }),
 );

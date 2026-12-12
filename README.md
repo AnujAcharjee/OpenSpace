@@ -39,6 +39,8 @@ cp .env.example .env
 cp apps/web2.0/.env.example apps/web2.0/.env
 ```
 
+The frontend connects to WebSockets through the API gateway at `ws://localhost:3005/ws`.
+
 ### 2. Database
 ```bash
 pnpm --filter @repo/db exec prisma generate
@@ -52,6 +54,16 @@ pnpm dev
 ```
 
 ---
+
+## Deployment database migrations
+
+Set `DATABASE_URL` to the target PostgreSQL database and run the same command used by the deployment workflow:
+
+```bash
+pnpm --filter @repo/db db:prod:migrate
+```
+
+The command runs Prisma migrations on empty or managed databases. For an existing OpenSpace database created with `db push`, it checks the schema against the original migration, applies the room privacy and topic fields if that is the only missing change, and records the baseline. An unrecognized schema stops the deployment for review.
 
 ## License
 

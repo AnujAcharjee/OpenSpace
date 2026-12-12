@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { userResponseSchema } from './user.js';
+import { publicUserResponseSchema } from './user.js';
 import { chatMessagePayloadSchema } from './chat.js';
 
 const uuidSchema = (message: string) => z.string().uuid({ message });
@@ -195,7 +195,7 @@ export const roomMemberResponseSchema = z.object({
   userId: uuidSchema('userId must be a valid UUID'),
   role: roomMemberRoleSchema,
   createdAt: isoDatetimeSchema('createdAt must be a valid ISO datetime'),
-  user: userResponseSchema.nullable(),
+  user: publicUserResponseSchema.nullable(),
 });
 
 export type RoomMemberRecord = z.infer<typeof roomMemberResponseSchema>;
@@ -212,7 +212,7 @@ export const roomResponseSchema = z.object({
   creatorId: uuidSchema('creatorId must be a valid UUID').nullable().optional(),
   createdAt: isoDatetimeSchema('createdAt must be a valid ISO datetime'),
   updatedAt: isoDatetimeSchema('updatedAt must be a valid ISO datetime'),
-  creator: userResponseSchema.nullable().optional(),
+  creator: publicUserResponseSchema.nullable().optional(),
   members: z.array(roomMemberResponseSchema),
   lastMessage: chatMessagePayloadSchema.nullable().optional(),
 });

@@ -1,7 +1,3 @@
-import { initEnv } from '@repo/env';
-
-initEnv();
-
 import { logger } from './logger.js';
 import { subscriptionManager } from './subscriptionManager.js';
 import { startWebSocketServer } from './wss.js';

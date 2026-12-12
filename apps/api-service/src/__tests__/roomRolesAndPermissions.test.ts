@@ -74,7 +74,7 @@ vi.mock('@repo/db', () => ({
   },
 }));
 
-vi.mock('../../lib/logger.js', () => ({
+vi.mock('../lib/logger.js', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),

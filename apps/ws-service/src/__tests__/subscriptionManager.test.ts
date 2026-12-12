@@ -7,17 +7,11 @@ const { mockSubscriber, mockRedis, mockPrisma } = vi.hoisted(() => ({
     on: vi.fn(),
   },
   mockRedis: {
-    smembers: vi.fn().mockResolvedValue([]),
     sismember: vi.fn().mockResolvedValue(0),
-    sadd: vi.fn().mockResolvedValue(1),
-    expire: vi.fn().mockResolvedValue(1),
   },
   mockPrisma: {
     chatRoomMember: {
       findMany: vi.fn().mockResolvedValue([]),
-      findUnique: vi.fn().mockResolvedValue(null),
-    },
-    chatRoom: {
       findUnique: vi.fn().mockResolvedValue(null),
     },
   },
@@ -62,12 +56,18 @@ function createMockSocket(sessionId: string, userId: string, username: string): 
   } as unknown as AppWebSocket;
 }
 
+function emitRedisMessage(channel: string, payload: string) {
+  const listener = mockSubscriber.on.mock.calls.find(([event]) => event === 'message')?.[1];
+  listener(channel, payload);
+}
+
 describe('WebSocket Service - SubscriptionManager', () => {
   let manager: SubscriptionManager;
 
   beforeEach(() => {
     vi.clearAllMocks();
     manager = new SubscriptionManager();
+    manager.initRedisListener();
   });
 
   it('should subscribe to Redis room channel when the first client joins the room', async () => {
@@ -142,7 +142,11 @@ describe('WebSocket Service - SubscriptionManager', () => {
       },
     });
 
-    (manager as any).handleRoomMessage(VALID_ROOM_ID, testMessage);
+    mockPrisma.chatRoomMember.findMany.mockResolvedValueOnce([
+      { userId: VALID_USER_ID_1 }, { userId: VALID_USER_ID_2 },
+    ]);
+    emitRedisMessage(`room:${VALID_ROOM_ID}`, testMessage);
+    await vi.waitFor(() => expect(socket2.send).toHaveBeenCalled());
 
     expect(socket1.send).toHaveBeenCalled();
     const sentData1 = JSON.parse((socket1.send as any).mock.calls[0][0]);
@@ -157,26 +161,52 @@ describe('WebSocket Service - SubscriptionManager', () => {
     expect(socket3.send).not.toHaveBeenCalled();
   });
 
-  it('authorizes joinRoom when user is in Redis cache or DB, and rejects non-members', async () => {
+  it('authorizes joins using PostgreSQL, even when Redis still lists a revoked member', async () => {
     const socket = createMockSocket('session-1', VALID_USER_ID_1, 'alice');
 
-    // Non-member: Redis miss + DB miss -> rejected without subscribing
-    mockRedis.sismember.mockResolvedValueOnce(0);
+    mockRedis.sismember.mockResolvedValueOnce(1);
     mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
-    mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(null);
 
     const denied = await manager.authorizeAndJoinRoom(socket, VALID_ROOM_ID);
     expect(denied).toBe(false);
     expect(mockSubscriber.subscribe).not.toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`);
 
-    // DB hit -> heals Redis cache and joins room
-    mockRedis.sismember.mockResolvedValueOnce(0);
     mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce({ id: 'member-1' });
 
     const allowedFromDb = await manager.authorizeAndJoinRoom(socket, VALID_ROOM_ID);
     expect(allowedFromDb).toBe(true);
-    expect(mockRedis.sadd).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}:members`, VALID_USER_ID_1);
+    expect(mockRedis.sismember).not.toHaveBeenCalled();
     expect(mockSubscriber.subscribe).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`);
+  });
+
+  it('evicts every revoked tab before delivering room content when the removal event is missed', async () => {
+    const firstTab = createMockSocket('session-1', VALID_USER_ID_1, 'alice');
+    const secondTab = createMockSocket('session-2', VALID_USER_ID_1, 'alice');
+    const member = createMockSocket('session-3', VALID_USER_ID_2, 'bob');
+    for (const socket of [firstTab, secondTab, member]) await manager.joinRoom(socket, VALID_ROOM_ID);
+
+    mockPrisma.chatRoomMember.findMany.mockResolvedValueOnce([{ userId: VALID_USER_ID_2 }]);
+    emitRedisMessage(`room:${VALID_ROOM_ID}`, JSON.stringify({
+      type: 'chat_message',
+      payload: {
+        id: VALID_MSG_ID,
+        sender: VALID_USER_ID_2,
+        roomId: VALID_ROOM_ID,
+        text: 'For current members',
+        createdAt: new Date().toISOString(),
+      },
+    }));
+
+    await vi.waitFor(() => expect(member.send).toHaveBeenCalledWith(expect.stringContaining('For current members')));
+    for (const tab of [firstTab, secondTab]) {
+      expect(manager.isSocketInRoom(tab, VALID_ROOM_ID)).toBe(false);
+      expect(tab.send).toHaveBeenCalledTimes(1);
+      expect(tab.send).toHaveBeenCalledWith(expect.stringContaining('"type":"room_member_removed"'));
+    }
+    expect(mockPrisma.chatRoomMember.findMany).toHaveBeenCalledWith({
+      where: { roomId: VALID_ROOM_ID, userId: { in: [VALID_USER_ID_1, VALID_USER_ID_2] } },
+      select: { userId: true },
+    });
   });
 
   it('batches room subscriptions in registerClient and routes typing/presence messages', async () => {
@@ -197,9 +227,12 @@ describe('WebSocket Service - SubscriptionManager', () => {
 
     await manager.joinRoom(socket2, VALID_ROOM_ID);
 
-    // typing skips sender socket1 and delivers to socket2
-    (manager as any).handleRoomMessage(
-      VALID_ROOM_ID,
+    // Both deliveries still use the database and run in Redis arrival order.
+    mockPrisma.chatRoomMember.findMany
+      .mockResolvedValueOnce([{ userId: VALID_USER_ID_1 }, { userId: VALID_USER_ID_2 }])
+      .mockResolvedValueOnce([{ userId: VALID_USER_ID_1 }, { userId: VALID_USER_ID_2 }]);
+    emitRedisMessage(
+      `room:${VALID_ROOM_ID}`,
       JSON.stringify({
         type: 'typing',
         payload: {
@@ -210,12 +243,8 @@ describe('WebSocket Service - SubscriptionManager', () => {
         },
       }),
     );
-    expect(socket1.send).not.toHaveBeenCalled();
-    expect(socket2.send).toHaveBeenCalledWith(expect.stringContaining('"type":"typing"'));
-
-    // presence_update delivers to both sockets in room
-    (manager as any).handleRoomMessage(
-      VALID_ROOM_ID,
+    emitRedisMessage(
+      `room:${VALID_ROOM_ID}`,
       JSON.stringify({
         type: 'presence_update',
         payload: {
@@ -225,7 +254,10 @@ describe('WebSocket Service - SubscriptionManager', () => {
         },
       }),
     );
+    await vi.waitFor(() => expect(socket2.send).toHaveBeenCalledTimes(2));
+    expect(socket1.send).toHaveBeenCalledTimes(1);
     expect(socket1.send).toHaveBeenCalledWith(expect.stringContaining('"type":"presence_update"'));
-    expect(socket2.send).toHaveBeenCalledTimes(2);
+    expect(socket2.send).toHaveBeenNthCalledWith(1, expect.stringContaining('"type":"typing"'));
+    expect(socket2.send).toHaveBeenNthCalledWith(2, expect.stringContaining('"type":"presence_update"'));
   });
 });

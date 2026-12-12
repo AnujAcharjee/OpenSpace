@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
 
-vi.mock('@repo/env', () => ({
+vi.mock('../lib/env.js', () => ({
   env: {
     GATEWAY_INTERNAL_SECRET: 'super-secret-gateway-key',
   },

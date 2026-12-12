@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { env } from '@repo/env';
+import { env } from '../lib/env.js';
 
 const headerName = 'x-gateway-secret';
 

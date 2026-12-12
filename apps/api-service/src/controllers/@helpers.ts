@@ -7,7 +7,6 @@ import {
   prisma,
 } from '@repo/db';
 import type { PublicUserRecord, RoomMemberRecord, RoomRecord, UserRecord } from '@repo/validation';
-import { redis } from '../lib/redis.js';
 
 export function toUserRecord(user: User): UserRecord {
   return {
@@ -43,7 +42,7 @@ export function toRoomMemberRecord(member: ChatRoomMember & { user?: User | null
     userId: member.userId,
     role: member.role,
     createdAt: member.createdAt?.toISOString() ?? new Date(0).toISOString(),
-    user: member.user ? toUserRecord(member.user) : null,
+    user: member.user ? toPublicUserRecord(member.user) : null,
   };
 }
 
@@ -67,7 +66,7 @@ export function toRoomRecord(
     creatorId: room.creatorId ?? null,
     createdAt: room.createdAt?.toISOString() ?? new Date(0).toISOString(),
     updatedAt: room.updatedAt?.toISOString() ?? new Date(0).toISOString(),
-    creator: room.creator ? toUserRecord(room.creator) : null,
+    creator: room.creator ? toPublicUserRecord(room.creator) : null,
     members,
   };
 }
@@ -128,59 +127,11 @@ export function toChatMessageRecord(
 }
 
 export async function isUserInRoom(roomId: string, userId: string): Promise<boolean> {
-  const cacheKey = `room:${roomId}:members`;
-  const isMember = await redis.sismember(cacheKey, userId);
-
-  if (isMember === 1) {
-    return true;
-  }
-
   const member = await prisma.chatRoomMember.findUnique({
     where: {
       roomId_userId: { roomId, userId },
     },
+    select: { id: true },
   });
-
-  if (member) {
-    await redis.sadd(cacheKey, userId);
-    await redis.expire(cacheKey, 86400);
-    return true;
-  }
-
-  if (prisma?.chatRoom) {
-    const room = await prisma.chatRoom.findUnique({
-      where: { id: roomId },
-      select: { creatorId: true },
-    });
-
-    if (room && room.creatorId === userId) {
-      await redis.sadd(cacheKey, userId);
-      await redis.expire(cacheKey, 86400);
-      return true;
-    }
-  }
-
-  return false;
-}
-
-export async function getRoomMemberIds(roomId: string): Promise<string[]> {
-  const cacheKey = `room:${roomId}:members`;
-  const cachedMembers = await redis.smembers(cacheKey);
-
-  if (cachedMembers && cachedMembers.length > 0) {
-    return cachedMembers;
-  }
-
-  const members = await prisma.chatRoomMember.findMany({
-    where: { roomId },
-    select: { userId: true },
-  });
-
-  const memberIds = members.map((m) => m.userId);
-  if (memberIds.length > 0) {
-    await redis.sadd(cacheKey, ...memberIds);
-    await redis.expire(cacheKey, 86400);
-  }
-
-  return memberIds;
+  return Boolean(member);
 }

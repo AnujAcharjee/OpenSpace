@@ -1,6 +1,4 @@
-import { env, initEnv } from '@repo/env';
-
-initEnv();
+import { env } from './env.js';
 
 import { createRedisClient, type RedisClient, type RedisEventHandlers } from '@repo/redis';
 import { logger } from './logger.js';

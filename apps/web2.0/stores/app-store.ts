@@ -2,6 +2,7 @@ import { create, type StateCreator } from "zustand"
 import { devtools, persist, createJSONStorage } from "zustand/middleware"
 
 import type {
+  PublicUserRecord,
   UserRecord,
   RoomRecord,
   ChatMessagePayload,
@@ -28,7 +29,7 @@ export type RoomUiOptions = {
 export function getOtherParticipant(
   room: RoomRecord,
   currentUserId?: string | null
-): UserRecord | null {
+): PublicUserRecord | null {
   if (room.type !== "DIRECT") return null
   const otherMember = room.members?.find((m) => m.userId !== currentUserId)
   return otherMember?.user ?? null

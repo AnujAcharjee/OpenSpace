@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { MessageType, prisma, RoomMemberRole } from '@repo/db';
 import { logger } from '../../lib/logger.js';
 import { redis } from '../../lib/redis.js';
+import { publishMembershipRemoval } from '../../lib/roomMembership.js';
 import { toRoomRecord } from '../@helpers.js';
 import { AppError } from '../../utils/appError.js';
 
@@ -54,6 +55,12 @@ export const leaveRoom = async (req: Request, res: Response) => {
     where: { id: existingMember.id },
   });
 
+  const username = (existingMember.user?.username || existingMember.user?.name || 'A user').replace(
+    /^@/,
+    '',
+  );
+  await publishMembershipRemoval({ roomId, removedUserId: userId, removedUsername: username });
+
   const updatedRoom = await prisma.chatRoom.findUnique({
     where: { id: roomId },
     include: {
@@ -66,8 +73,6 @@ export const leaveRoom = async (req: Request, res: Response) => {
     },
   });
 
-  const rawUsername = existingMember.user?.username || existingMember.user?.name || 'A user';
-  const username = rawUsername.startsWith('@') ? rawUsername.slice(1) : rawUsername;
   const systemMessageId = uuidv4();
   const systemMessageText = `@${username} left the room`;
 
@@ -87,7 +92,6 @@ export const leaveRoom = async (req: Request, res: Response) => {
   }
 
   try {
-    // 1. Notify remaining room members via room channel
     await redis.publish(
       `room:${roomId}`,
       JSON.stringify({
@@ -105,20 +109,6 @@ export const leaveRoom = async (req: Request, res: Response) => {
       }),
     );
 
-    // 2. Notify the leaving user via user channel
-    const removalPayload = {
-      type: 'room_member_removed',
-      payload: {
-        roomId,
-        removedUserId: userId,
-        removedUsername: username,
-      },
-    };
-
-    await redis.publish(`user:${userId}`, JSON.stringify(removalPayload));
-    await redis.publish(`room:${roomId}`, JSON.stringify(removalPayload));
-
-    // 3. Broadcast room_updated with updated room record
     if (updatedRoom) {
       await redis.publish(
         `room:${roomId}`,
@@ -128,9 +118,6 @@ export const leaveRoom = async (req: Request, res: Response) => {
         }),
       );
     }
-
-    // 4. Evict from Redis membership cache
-    await redis.srem(`room:${roomId}:members`, userId);
   } catch (publishError) {
     logger.error({ publishError, roomId, userId }, 'Leave room WS publish failed');
   }

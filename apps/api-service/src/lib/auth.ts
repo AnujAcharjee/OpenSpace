@@ -1,5 +1,5 @@
 import { AuthService } from '@repo/auth';
-import { env } from '@repo/env';
+import { env } from './env.js';
 
 export * from '@repo/auth';
 

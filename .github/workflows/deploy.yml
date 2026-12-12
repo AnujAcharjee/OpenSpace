@@ -137,7 +137,7 @@ jobs:
       - name: Run Production Database Migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: pnpm --filter @repo/db exec prisma migrate deploy
+        run: pnpm --filter @repo/db db:prod:migrate
 
       - name: Copy Compose & Caddy Config to EC2
         uses: appleboy/scp-action@v0.1.7

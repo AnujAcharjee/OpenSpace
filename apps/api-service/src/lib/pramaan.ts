@@ -1,5 +1,5 @@
 import { PramaanClient } from '@anuj304/pramaan';
-import { env } from '@repo/env';
+import { env } from './env.js';
 
 export const pramaan = new PramaanClient({
   issuer: env.PRAMAAN_SERVER_URL,

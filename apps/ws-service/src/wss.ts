@@ -1,13 +1,14 @@
 import http, { type IncomingMessage } from 'http';
 import { WebSocketServer } from 'ws';
-import { env, resolveServicePort } from '@repo/env';
+import { resolveServicePort } from '@repo/env';
+import { env } from './env.js';
 import { prisma } from '@repo/db';
 import { logger } from './logger.js';
 import type { AppWebSocket, SessionUser, AuthedRequest } from './types/wss.js';
 import { redis, redisSub } from './redis.js';
 import { subscriptionManager } from './subscriptionManager.js';
 
-const PORT = resolveServicePort(env.WS_SERVICE_URL);
+const PORT = resolveServicePort(env.PORT, env.WS_SERVICE_URL);
 const HEARTBEAT_INTERVAL = 30_000;
 const SESSION_TTL_SECONDS = 120;
 const TYPING_THROTTLE_MS = 400;
@@ -351,6 +352,10 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
               const now = Date.now();
               const prev = lastTypingByRoom.get(roomId) ?? 0;
               if (isTyping && now - prev < TYPING_THROTTLE_MS) {
+                return;
+              }
+              if (!await subscriptionManager.isRoomMember(roomId, ws.user.id)) {
+                await subscriptionManager.leaveRoom(ws, roomId);
                 return;
               }
               if (isTyping) {

@@ -8,7 +8,7 @@ FROM base AS pruner
 ARG APP_NAME
 WORKDIR /app
 COPY . .
-RUN pnpm exec turbo prune ${APP_NAME} --docker
+RUN pnpm dlx turbo@2.9.6 prune ${APP_NAME} --docker
 
 # ─── Stage 3: Builder ─────────────────────────────────────────────────────────
 FROM base AS builder

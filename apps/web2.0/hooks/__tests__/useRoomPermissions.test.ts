@@ -14,7 +14,6 @@ describe('useRoomPermissions hook', () => {
     updatedAt: '2026-01-01T00:00:00.000Z',
     creator: {
       id: 'user-owner',
-      email: 'owner@test.com',
       username: 'owner',
       name: 'Channel Owner',
       bio: null,
@@ -32,7 +31,6 @@ describe('useRoomPermissions hook', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         user: {
           id: 'user-owner',
-          email: 'owner@test.com',
           username: 'owner',
           name: 'Channel Owner',
           bio: null,
@@ -50,7 +48,6 @@ describe('useRoomPermissions hook', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         user: {
           id: 'user-admin',
-          email: 'admin@test.com',
           username: 'admin',
           name: 'Admin User',
           bio: null,
@@ -68,7 +65,6 @@ describe('useRoomPermissions hook', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         user: {
           id: 'user-member',
-          email: 'member@test.com',
           username: 'member',
           name: 'Member User',
           bio: null,

@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import type { ClientRequest, IncomingMessage } from 'http';
 
-import { env } from '@repo/env';
+import { env } from '../lib/env.js';
 import { roundRobin } from './roundRobin.js';
 import { logger } from '../lib/logger.js';
 

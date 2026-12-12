@@ -1,3 +1,5 @@
+name: ec2-ws
+
 x-logging: &default-logging
   logging:
     driver: "json-file"
@@ -18,9 +20,9 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3002
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=${REDIS_URL}
-      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET}
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
+      - REDIS_URL=${REDIS_URL:?Set REDIS_URL}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?Set GATEWAY_INTERNAL_SECRET}
       - INSTANCE_NAME=${INSTANCE_NAME:-ws-node-1}
     networks:
       - openspace_realtime_net

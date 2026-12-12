@@ -43,3 +43,9 @@ Thumbs.db
 
 # Prisma
 generated
+
+# Docker-test
+docker-compose.full.yml
+
+AUDIT_REPORT.md
+ARCHITECTURE_UPDATE_PLAN.md

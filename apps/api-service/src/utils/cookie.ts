@@ -1,5 +1,5 @@
 import type { CookieOptions } from 'express';
-import { env } from '@repo/env';
+import { env } from '../lib/env.js';
 
 export function getCookieDomain(): string | undefined {
   const explicitDomain = env.COOKIE_DOMAIN?.trim();

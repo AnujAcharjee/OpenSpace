@@ -8,6 +8,7 @@ const {
   mockChatRoomMemberDelete,
   mockChatMessageCreate,
   mockRedisPublish,
+  mockRedisRemoveMember,
   mockToRoomRecord,
 } = vi.hoisted(() => ({
   mockChatRoomFindUnique: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockChatRoomMemberDelete: vi.fn(),
   mockChatMessageCreate: vi.fn(),
   mockRedisPublish: vi.fn(),
+  mockRedisRemoveMember: vi.fn().mockResolvedValue(1),
   mockToRoomRecord: vi.fn((r: unknown) => r),
 }));
 
@@ -40,6 +42,7 @@ vi.mock('@repo/db', () => ({
 vi.mock('../lib/redis.js', () => ({
   redis: {
     publish: mockRedisPublish,
+    srem: mockRedisRemoveMember,
   },
 }));
 
@@ -110,7 +113,7 @@ describe('http-service room actions', () => {
       expect(mockChatRoomMemberDelete).not.toHaveBeenCalled();
     });
 
-    it('allows regular member to leave, persists system message, and publishes events', async () => {
+    it('evicts membership and notifies the room even if the user notification fails', async () => {
       const roomBefore = {
         id: 'room-1',
         creatorId: 'owner-1',
@@ -130,7 +133,7 @@ describe('http-service room actions', () => {
         .mockResolvedValueOnce(roomAfter);
       mockChatRoomMemberDelete.mockResolvedValue({});
       mockChatMessageCreate.mockResolvedValue({});
-      mockRedisPublish.mockResolvedValue(1);
+      mockRedisPublish.mockResolvedValue(1).mockRejectedValueOnce(new Error('User notification unavailable'));
 
       const req = {
         params: { id: 'room-1' },
@@ -142,6 +145,11 @@ describe('http-service room actions', () => {
 
       expect(mockChatRoomMemberDelete).toHaveBeenCalledWith({ where: { id: 'm2' } });
       expect(mockChatMessageCreate).toHaveBeenCalledOnce();
+      expect(mockRedisRemoveMember).toHaveBeenCalledWith('room:room-1:members', 'user-2');
+      expect(mockRedisPublish).toHaveBeenCalledWith(
+        'room:room-1',
+        expect.stringContaining('"type":"room_member_removed"'),
+      );
       expect(mockRedisPublish).toHaveBeenCalledWith(
         'room:room-1',
         expect.stringContaining('@bob left the room'),

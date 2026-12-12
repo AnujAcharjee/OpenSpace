@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { env } from '@repo/env';
+import { env } from '../lib/env.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { authentication, oauthCallBack } from '../controllers/auth/authentication.js';
 import { googleAuthentication, googleCallBack } from '../controllers/auth/google.js';

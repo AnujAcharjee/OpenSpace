@@ -51,6 +51,10 @@ vi.mock('../lib/pramaan.js', () => ({
   pramaan: mockPramaan,
 }));
 
+vi.mock('../lib/env.js', () => ({
+  env: { NODE_ENV: 'test', WEB_APP_URL: 'http://localhost:3000' },
+}));
+
 vi.mock('@repo/db', () => ({
   prisma: mockPrisma,
   Prisma: {
