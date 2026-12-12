@@ -9,36 +9,15 @@ const {
   mockChatMessageUpdate,
   mockChatRoomMemberFindFirst,
   mockRedisPublish,
-  mockRedisPipeline,
-  mockPipelineXadd,
-  mockPipelinePublish,
-  mockPipelineExec,
-} = vi.hoisted(() => {
-  const mockPipelineExec = vi.fn();
-  const mockPipelinePublish = vi.fn();
-  const mockPipelineXadd = vi.fn();
-  const pipelineObj = {
-    xadd: mockPipelineXadd,
-    publish: mockPipelinePublish,
-    exec: mockPipelineExec,
-  };
-  mockPipelineXadd.mockReturnValue(pipelineObj);
-  mockPipelinePublish.mockReturnValue(pipelineObj);
-
-  return {
-    mockIsUserInRoom: vi.fn(),
-    mockToChatMessageRecord: vi.fn(),
-    mockChatMessageFindUnique: vi.fn(),
-    mockChatMessageCreate: vi.fn(),
-    mockChatMessageUpdate: vi.fn(),
-    mockChatRoomMemberFindFirst: vi.fn(),
-    mockRedisPublish: vi.fn(),
-    mockRedisPipeline: vi.fn(() => pipelineObj),
-    mockPipelineXadd,
-    mockPipelinePublish,
-    mockPipelineExec,
-  };
-});
+} = vi.hoisted(() => ({
+  mockIsUserInRoom: vi.fn(),
+  mockToChatMessageRecord: vi.fn(),
+  mockChatMessageFindUnique: vi.fn(),
+  mockChatMessageCreate: vi.fn(),
+  mockChatMessageUpdate: vi.fn(),
+  mockChatRoomMemberFindFirst: vi.fn(),
+  mockRedisPublish: vi.fn(),
+}));
 
 vi.mock('@repo/db', () => ({
   prisma: {
@@ -62,7 +41,6 @@ vi.mock('../controllers/@helpers.js', () => ({
 vi.mock('../lib/redis.js', () => ({
   redis: {
     publish: mockRedisPublish,
-    pipeline: mockRedisPipeline,
   },
 }));
 
@@ -74,10 +52,9 @@ vi.mock('../lib/logger.js', () => ({
   },
 }));
 
-import { createMessage } from '../controllers/createMessage.js';
-import { editMessageText } from '../controllers/editMessageText.js';
-import { deleteMessage } from '../controllers/deleteMessage.js';
-import { publishMessage } from '../controllers/publishMessage.js';
+import { createMessage } from '../controllers/chat/createMessage.js';
+import { editMessageText } from '../controllers/chat/editMessageText.js';
+import { deleteMessage } from '../controllers/chat/deleteMessage.js';
 
 function createMockRes() {
   const res: Partial<Response> = {};
@@ -86,7 +63,7 @@ function createMockRes() {
   return res as Response;
 }
 
-describe('chat-service message controllers', () => {
+describe('api-service message controllers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -283,6 +260,7 @@ describe('chat-service message controllers', () => {
       expect(res.status).toHaveBeenCalledWith(401);
       expect(mockChatMessageFindUnique).not.toHaveBeenCalled();
     });
+
     it('returns 404 when message does not exist', async () => {
       mockChatMessageFindUnique.mockResolvedValue(null);
       const req = {
@@ -342,39 +320,6 @@ describe('chat-service message controllers', () => {
       expect(mockRedisPublish).toHaveBeenCalledWith(
         'room:room-1',
         expect.stringContaining('"type":"message_deleted"'),
-      );
-      expect(res.status).toHaveBeenCalledWith(200);
-    });
-  });
-
-  describe('publishMessage', () => {
-    it('returns 401 when req.user.id is missing', async () => {
-      const req = {
-        body: { sender: 'victim-1', roomId: 'room-1', text: 'spoofed' },
-      } as unknown as Request;
-      const res = createMockRes();
-
-      await publishMessage(req, res);
-      expect(res.status).toHaveBeenCalledWith(401);
-      expect(mockIsUserInRoom).not.toHaveBeenCalled();
-    });
-
-    it('overrides sender with req.user.id and checks room membership for req.user.id', async () => {
-      mockIsUserInRoom.mockResolvedValue(true);
-      mockPipelineExec.mockResolvedValue([[null, '1-0'], [null, 1]]);
-
-      const req = {
-        user: { id: 'real-user' },
-        body: { sender: 'victim-user', roomId: 'room-1', text: 'hello' },
-      } as unknown as Request;
-      const res = createMockRes();
-
-      await publishMessage(req, res);
-
-      expect(mockIsUserInRoom).toHaveBeenCalledWith('room-1', 'real-user');
-      expect(mockPipelinePublish).toHaveBeenCalledWith(
-        'room:room-1',
-        expect.stringContaining('"sender":"real-user"'),
       );
       expect(res.status).toHaveBeenCalledWith(200);
     });

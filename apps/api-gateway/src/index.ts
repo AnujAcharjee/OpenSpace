@@ -13,14 +13,13 @@ import { rateLimit } from './middleware/rateLimit.js';
 import { authenticateRequest } from './middleware/authenticateRequest.js';
 import { createServiceProxy } from './proxy/createServiceProxy.js';
 import { createWsUpgradeHandler } from './proxy/wsUpgradeHandler.js';
-import { getChatServiceUrls, getHttpServiceUrls, getWsServiceUrls } from './proxy/targets.js';
+import { getApiServiceUrls, getWsServiceUrls } from './proxy/targets.js';
 
 const PORT = resolveServicePort(env.API_GATEWAY_URL);
 const allowedOrigins = getAllowedCorsOrigins();
 const internalSecret = env.GATEWAY_INTERNAL_SECRET;
 
-const httpServiceUrls = getHttpServiceUrls();
-const chatServiceUrls = getChatServiceUrls();
+const apiServiceUrls = getApiServiceUrls();
 const wsServiceUrls = (() => {
   try {
     return getWsServiceUrls();
@@ -42,28 +41,28 @@ app.get('/health', (_req, res) => {
 app.use(
   '/api/v1/auth',
   rateLimit({ windowMs: 60_000, max: 120 }),
-  createServiceProxy({ urls: httpServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(
   '/api/v1/users',
   rateLimit({ windowMs: 60_000, max: 300 }),
   authenticateRequest,
-  createServiceProxy({ urls: httpServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(
   '/api/v1/rooms',
   rateLimit({ windowMs: 60_000, max: 300 }),
   authenticateRequest,
-  createServiceProxy({ urls: httpServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(
   '/api/v1/chat',
   rateLimit({ windowMs: 60_000, max: 600 }),
   authenticateRequest,
-  createServiceProxy({ urls: chatServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
 );
 
 app.use(errorHandler);
@@ -72,8 +71,7 @@ const server = app.listen(PORT, () => {
   logger.info(
     {
       port: PORT,
-      httpServiceUrls,
-      chatServiceUrls,
+      apiServiceUrls,
       wsServiceUrls: wsServiceUrls.length ? wsServiceUrls : undefined,
       webOrigin: allowedOrigins,
       internalSecret: Boolean(internalSecret),

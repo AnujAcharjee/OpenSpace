@@ -6,24 +6,6 @@ x-logging: &default-logging
       max-file: "3"
 
 services:
-  # ─── Chat Ingestion Service & StreamWorker (:3000) ─────────────────────────
-  chat-service:
-    <<: *default-logging
-    image: anuj304/openspace:chat-service
-    container_name: openspace_chat_service
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=${REDIS_URL}
-      - WEB_APP_URL=${WEB_APP_URL}
-      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET}
-    networks:
-      - openspace_realtime_net
-
   # ─── Realtime WebSocket Service (:3002) ────────────────────────────────────
   ws-service:
     <<: *default-logging

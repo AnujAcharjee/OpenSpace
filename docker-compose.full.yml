@@ -42,8 +42,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3005
-      - HTTP_SERVICE_URL=http://http-service:3001
-      - CHAT_SERVICE_URL=http://chat-service:3000
+      - API_SERVICE_URL=http://api-service:3001
       - WS_SERVICE_URL=ws://ws-service:3002
       - REDIS_URL=${REDIS_URL}
       - JWT_SECRET=${JWT_SECRET}
@@ -55,26 +54,26 @@ services:
       - PRAMAAN_CLIENT_ID=${PRAMAAN_CLIENT_ID}
       - PRAMAAN_SERVER_URL=${PRAMAAN_SERVER_URL}
     depends_on:
-      - http-service
-      - chat-service
+      - api-service
       - ws-service
     networks:
       - openspace_net
 
-  # ─── HTTP Service (:3001) ──────────────────────────────────────────────────
-  http-service:
+  # ─── Core API Service (:3001) ──────────────────────────────────────────────
+  api-service:
     <<: *default-logging
-    image: anuj304/openspace:http-service
+    image: anuj304/openspace:api-service
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        APP_NAME: http-service
-    container_name: openspace_http_service
+        APP_NAME: api-service
+    container_name: openspace_api_service
     restart: unless-stopped
     environment:
       - NODE_ENV=production
       - PORT=3001
+      - API_SERVICE_URL=http://api-service:3001
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
       - JWT_SECRET=${JWT_SECRET}
@@ -91,27 +90,6 @@ services:
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - GOOGLE_CALLBACK_URL=${GOOGLE_CALLBACK_URL:-}
       - API_GATEWAY_URL=${API_GATEWAY_URL:-http://api-gateway:3005}
-    networks:
-      - openspace_net
-
-  # ─── Chat Service & StreamWorker (:3000) ───────────────────────────────────
-  chat-service:
-    <<: *default-logging
-    image: anuj304/openspace:chat-service
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        APP_NAME: chat-service
-    container_name: openspace_chat_service
-    restart: unless-stopped
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=${REDIS_URL}
-      - WEB_APP_URL=${WEB_APP_URL}
-      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET}
     networks:
       - openspace_net
 

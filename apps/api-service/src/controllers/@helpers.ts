@@ -1,5 +1,76 @@
-import { prisma, type ChatMessage, type User, MessageType } from '@repo/db';
+import {
+  type User,
+  type ChatRoom,
+  type ChatRoomMember,
+  type ChatMessage,
+  MessageType,
+  prisma,
+} from '@repo/db';
+import type { PublicUserRecord, RoomMemberRecord, RoomRecord, UserRecord } from '@repo/validation';
 import { redis } from '../lib/redis.js';
+
+export function toUserRecord(user: User): UserRecord {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    name: user.name ?? null,
+    bio: user.bio ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    lastLogin: user.lastLogin?.toISOString() ?? null,
+    createdAt: user.createdAt?.toISOString() ?? new Date(0).toISOString(),
+    updatedAt: user.updatedAt?.toISOString() ?? new Date(0).toISOString(),
+  };
+}
+
+export function toPublicUserRecord(user: User): PublicUserRecord {
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name ?? null,
+    bio: user.bio ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    lastLogin: user.lastLogin?.toISOString() ?? null,
+    createdAt: user.createdAt?.toISOString() ?? new Date(0).toISOString(),
+    updatedAt: user.updatedAt?.toISOString() ?? new Date(0).toISOString(),
+  };
+}
+
+export function toRoomMemberRecord(member: ChatRoomMember & { user?: User | null }): RoomMemberRecord {
+  return {
+    id: member.id,
+    roomId: member.roomId,
+    userId: member.userId,
+    role: member.role,
+    createdAt: member.createdAt?.toISOString() ?? new Date(0).toISOString(),
+    user: member.user ? toUserRecord(member.user) : null,
+  };
+}
+
+export function toRoomRecord(
+  room: ChatRoom & {
+    creator?: User | null;
+    members?: (ChatRoomMember & { user?: User | null })[];
+    _count?: { members?: number };
+  },
+): RoomRecord {
+  const members = (room.members ?? []).map(toRoomMemberRecord);
+  return {
+    id: room.id,
+    type: room.type,
+    name: room.name ?? null,
+    description: room.description ?? null,
+    avatarUrl: room.avatarUrl ?? null,
+    isPrivate: room.isPrivate ?? false,
+    topics: room.topics ?? [],
+    memberCount: room._count?.members ?? members.length,
+    creatorId: room.creatorId ?? null,
+    createdAt: room.createdAt?.toISOString() ?? new Date(0).toISOString(),
+    updatedAt: room.updatedAt?.toISOString() ?? new Date(0).toISOString(),
+    creator: room.creator ? toUserRecord(room.creator) : null,
+    members,
+  };
+}
 
 export type ChatMessageRecord = {
   id: string;
@@ -34,7 +105,11 @@ export function toChatMessageRecord(
     userId: message.userId,
     roomId: message.roomId,
     text: message.text || undefined,
-    attachments: message.attachments ? (typeof message.attachments === 'string' ? message.attachments : JSON.stringify(message.attachments)) : undefined,
+    attachments: message.attachments
+      ? typeof message.attachments === 'string'
+        ? message.attachments
+        : JSON.stringify(message.attachments)
+      : undefined,
     parentId: message.parentId ?? undefined,
     parent: message.parent
       ? {
@@ -60,7 +135,6 @@ export async function isUserInRoom(roomId: string, userId: string): Promise<bool
     return true;
   }
 
-  // Double check database in case member joined recently or cache is incomplete
   const member = await prisma.chatRoomMember.findUnique({
     where: {
       roomId_userId: { roomId, userId },
@@ -68,13 +142,11 @@ export async function isUserInRoom(roomId: string, userId: string): Promise<bool
   });
 
   if (member) {
-    // Self-healing: add member to Redis Set
     await redis.sadd(cacheKey, userId);
     await redis.expire(cacheKey, 86400);
     return true;
   }
 
-  // Double check if the user is the room creator
   if (prisma?.chatRoom) {
     const room = await prisma.chatRoom.findUnique({
       where: { id: roomId },

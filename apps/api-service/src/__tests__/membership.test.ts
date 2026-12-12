@@ -1,12 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
 
-const mockPipeline = {
-  xadd: vi.fn().mockReturnThis(),
-  publish: vi.fn().mockReturnThis(),
-  exec: vi.fn().mockResolvedValue([[null, 'ok'], [null, 1]]),
-};
-
 const { mockRedis, mockPrisma } = vi.hoisted(() => ({
   mockRedis: {
     sismember: vi.fn(),
@@ -14,8 +8,6 @@ const { mockRedis, mockPrisma } = vi.hoisted(() => ({
     smembers: vi.fn(),
     expire: vi.fn().mockResolvedValue(1),
     publish: vi.fn(),
-    xadd: vi.fn(),
-    pipeline: vi.fn(),
   },
   mockPrisma: {
     chatRoomMember: {
@@ -30,8 +22,6 @@ const { mockRedis, mockPrisma } = vi.hoisted(() => ({
   },
 }));
 
-mockRedis.pipeline.mockReturnValue(mockPipeline);
-
 vi.mock('../lib/redis.js', () => ({
   redis: mockRedis,
 }));
@@ -41,9 +31,8 @@ vi.mock('@repo/db', () => ({
   MessageType: {
     TEXT: 'TEXT',
     IMAGE: 'IMAGE',
-    AUDIO: 'AUDIO',
-    VIDEO: 'VIDEO',
     FILE: 'FILE',
+    SYSTEM: 'SYSTEM',
   },
 }));
 
@@ -57,13 +46,11 @@ vi.mock('../lib/logger.js', () => ({
 }));
 
 import { isUserInRoom } from '../controllers/@helpers.js';
-import { getRoomMessages } from '../controllers/getRoomMessages.js';
-import { publishMessage } from '../controllers/publishMessage.js';
+import { getRoomMessages } from '../controllers/chat/getRoomMessages.js';
 
-describe('Chat Service - Membership & Message Visibility', () => {
+describe('API Service - Membership & Message Visibility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRedis.pipeline.mockReturnValue(mockPipeline);
   });
 
   describe('isUserInRoom (Self-Healing Cache & DB Fallback)', () => {
@@ -106,6 +93,7 @@ describe('Chat Service - Membership & Message Visibility', () => {
     it('should return false if user is neither in Redis nor in DB', async () => {
       mockRedis.sismember.mockResolvedValueOnce(0);
       mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(null);
 
       const result = await isUserInRoom('room-1', 'non-member-user');
 
@@ -138,6 +126,7 @@ describe('Chat Service - Membership & Message Visibility', () => {
     it('should return 403 if requester is not a member of the room', async () => {
       mockRedis.sismember.mockResolvedValueOnce(0);
       mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(null);
 
       const req = {
         params: { roomId: 'room-1' },
@@ -197,69 +186,6 @@ describe('Chat Service - Membership & Message Visibility', () => {
             ]),
           }),
         }),
-      );
-    });
-  });
-
-  describe('publishMessage Controller', () => {
-    function createMockRes() {
-      const res: Partial<Response> = {};
-      res.status = vi.fn().mockReturnValue(res);
-      res.json = vi.fn().mockReturnValue(res);
-      return res as Response & { status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn> };
-    }
-
-    it('should reject publish with 403 if sender is not in room', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(0);
-      mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
-
-      const req = {
-        user: { id: 'non-member-user' },
-        body: {
-          roomId: 'room-1',
-          sender: 'non-member-user',
-          text: 'Unauthorized message',
-        },
-      } as unknown as Request;
-
-      const res = createMockRes();
-
-      await publishMessage(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(403);
-      expect(mockRedis.pipeline).not.toHaveBeenCalled();
-    });
-
-    it('should publish to room-scoped channel and Redis stream if sender is member', async () => {
-      mockRedis.sismember.mockResolvedValueOnce(1);
-
-      const req = {
-        user: { id: 'user-1' },
-        body: {
-          roomId: 'room-1',
-          sender: 'user-1',
-          text: 'Hello team',
-        },
-      } as unknown as Request;
-
-      const res = createMockRes();
-
-      await publishMessage(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(mockRedis.pipeline).toHaveBeenCalled();
-      expect(mockPipeline.publish).toHaveBeenCalledWith(
-        'room:room-1',
-        expect.stringContaining('Hello team'),
-      );
-      expect(mockPipeline.xadd).toHaveBeenCalledWith(
-        'stream:chat-messages',
-        'MAXLEN',
-        '~',
-        100000,
-        '*',
-        'data',
-        expect.any(String),
       );
     });
   });

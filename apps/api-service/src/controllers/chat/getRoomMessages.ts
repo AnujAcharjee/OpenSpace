@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
 import type { GetRoomMessagesInput } from '@repo/validation';
 import { prisma } from '@repo/db';
-import { isUserInRoom, toChatMessageRecord } from './@helpers.js';
-import { logger } from '../lib/logger.js';
+import { isUserInRoom, toChatMessageRecord } from '../@helpers.js';
+import { logger } from '../../lib/logger.js';
 
 export const getRoomMessages = async (req: Request, res: Response) => {
   const { roomId } = req.params as GetRoomMessagesInput['params'];

@@ -16,15 +16,13 @@ function toServiceUrls(urls: string[], fallback?: string): string[] {
   return list;
 }
 
-export function getHttpServiceUrls(): string[] {
+export function getApiServiceUrls(): string[] {
+  const apiUrls = parseUrls(env.API_SERVICE_URLS);
+  if (apiUrls.length) return apiUrls;
+  if (env.API_SERVICE_URL) return [env.API_SERVICE_URL];
   return toServiceUrls(parseUrls(env.HTTP_SERVICE_URLS), env.HTTP_SERVICE_URL);
-}
-
-export function getChatServiceUrls(): string[] {
-  return toServiceUrls(parseUrls(env.CHAT_SERVICE_URLS), env.CHAT_SERVICE_URL);
 }
 
 export function getWsServiceUrls(): string[] {
   return toServiceUrls(parseUrls(env.WS_SERVICE_URLS), env.WS_SERVICE_URL);
 }
-

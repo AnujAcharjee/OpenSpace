@@ -30,11 +30,12 @@ This guide explains how requests traverse the edge, the API Gateway, and downstr
          +--------------------+--------------------+
          |                    |                    |
          v                    v                    v
-  [ HTTP Service ]     [ Chat Service ]     [ WS Service ]
-  (:3001)              (:3000)              (:3002)
-  • /api/v1/auth       • /api/v1/chat       • WebSocket upgrade
-  • /api/v1/users                             (/ws)
+  [ API Service (:3001) ]                  [ WS Service (:3002) ]
+  (project/apps/api-service)               (project/apps/ws-service)
+  • /api/v1/auth                           • WebSocket upgrade (/ws)
+  • /api/v1/users
   • /api/v1/rooms
+  • /api/v1/chat
 ```
 
 ---
@@ -46,9 +47,8 @@ This guide explains how requests traverse the edge, the API Gateway, and downstr
 | `project/apps/api-gateway/src/index.ts` | Route dispatcher, rate limiter, and server initialization |
 | `project/apps/api-gateway/src/proxy/createServiceProxy.ts` | Non-blocking streaming proxy using `http-proxy-middleware` |
 | `project/apps/api-gateway/src/middleware/authenticateRequest.ts` | Extracts & verifies JWT token, injects `x-user-id` |
-| `project/apps/chat-service/src/middleware/requireGatewaySecret.ts` | Rejects direct requests lacking `x-gateway-secret` |
-| `project/apps/chat-service/src/middleware/attachUserContext.ts` | Populates `req.user.id` from `x-user-id` |
-| `project/apps/http-service/src/middleware/requireGatewaySecret.ts` | Protects HTTP service endpoints from external bypass |
+| `project/apps/api-service/src/middleware/requireGatewaySecret.ts` | Rejects direct requests lacking `x-gateway-secret` |
+| `project/apps/api-service/src/middleware/attachUserContext.ts` | Populates `req.user.id` from `x-user-id` |
 | `project/packages/validation/src/index.ts` | Centralized Zod request/response validation schemas |
 
 ---
@@ -57,7 +57,7 @@ This guide explains how requests traverse the edge, the API Gateway, and downstr
 
 ### Rule 1: NEVER parse bodies before streaming proxies
 * **Problem**: Calling `express.json()` or `express.urlencoded()` at the API Gateway level consumes the HTTP request body stream in Node.js. If you then forward the request using a proxy, the downstream service hangs waiting for stream bytes that never arrive.
-* **Pattern**: Keep `api-gateway` body-parser free. The gateway only parses headers and cookies. Let downstream services (`project/apps/http-service`, `project/apps/chat-service`) parse JSON bodies with `express.json()`.
+* **Pattern**: Keep `api-gateway` body-parser free. The gateway only parses headers and cookies. Let downstream `project/apps/api-service` parse JSON bodies with `express.json()`.
 
 ### Rule 2: Inter-Service Security Handshake
 Microservices sit behind the gateway. Direct traffic to downstream ports must be blocked or rejected:
@@ -163,5 +163,5 @@ pnpm check-types
 pnpm test
 
 # Test cookie parsing and auth logic
-pnpm --filter http-service test src/__tests__/cookie.test.ts
+pnpm vitest run apps/api-service/src/__tests__/cookie.test.ts
 ```

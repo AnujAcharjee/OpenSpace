@@ -37,10 +37,9 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3005
-      # Local HTTP Service on this EC2 instance
-      - HTTP_SERVICE_URL=http://http-service:3001
-      # Remote Chat & WS Services on EC2 #2 (Realtime Instance)
-      - CHAT_SERVICE_URL=${REALTIME_SERVER_CHAT_URL}
+      # Local Core API Service on this EC2 instance
+      - API_SERVICE_URL=http://api-service:3001
+      # Remote WS Service on EC2 #2 (Realtime Instance)
       - WS_SERVICE_URL=${REALTIME_SERVER_WS_URL}
       - REDIS_URL=${REDIS_URL}
       - JWT_SECRET=${JWT_SECRET}
@@ -52,19 +51,20 @@ services:
       - PRAMAAN_CLIENT_ID=${PRAMAAN_CLIENT_ID}
       - PRAMAAN_SERVER_URL=${PRAMAAN_SERVER_URL}
     depends_on:
-      - http-service
+      - api-service
     networks:
       - openspace_net
 
-  # ─── HTTP Service (:3001) ──────────────────────────────────────────────────
-  http-service:
+  # ─── Core API Service (:3001) ──────────────────────────────────────────────
+  api-service:
     <<: *default-logging
-    image: anuj304/openspace:http-service
-    container_name: openspace_http_service
+    image: anuj304/openspace:api-service
+    container_name: openspace_api_service
     restart: unless-stopped
     environment:
       - NODE_ENV=production
       - PORT=3001
+      - API_SERVICE_URL=http://api-service:3001
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
       - JWT_SECRET=${JWT_SECRET}

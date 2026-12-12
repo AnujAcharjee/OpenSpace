@@ -6,13 +6,13 @@ description: >-
   StreamWorker persistence, or multi-tab presence tracking across chat-service and ws-service.
 ---
 
-# Real-Time Chat & Stream Architecture
+# Real-Time Chat & Pub/Sub Architecture
 
-This guide covers the dual-path messaging pipeline, Redis Pub/Sub fanout, Redis Streams batch persistence, Dead Letter Queue (DLQ) poison-pill isolation, WebSocket SubscriptionManager reference counting, and multi-tab presence tracking.
+This guide covers the synchronous PostgreSQL + Redis Pub/Sub messaging pipeline, WebSocket `SubscriptionManager` reference counting, and multi-tab presence tracking across `api-service` and `ws-service`.
 
 ---
 
-## 1. Dual-Path Architecture Overview
+## 1. Real-Time Flow Overview
 
 ```
                       +-----------------------------+
@@ -23,21 +23,18 @@ This guide covers the dual-path messaging pipeline, Redis Pub/Sub fanout, Redis 
                             [ API Gateway :3005 ]
                                      |
                                      v
-                         [ Chat Service (:3000) ]
+                          [ API Service (:3001) ]
                                      |
           +--------------------------+--------------------------+
           |                                                     |
-          v (Fast Path < 50ms)                                  v (Persistence Path)
-[ SISMEMBER room:{id}:members ]                         [ XADD stream:chat-messages ]
-          |                                                     |
-          v (Instant Pub/Sub)                                   v
-[ PUBLISH room:{roomId} ]                             [ Background StreamWorker ]
-          |                                                     |
-          v                                                     v (createMany batch)
-[ WS Service SubscriptionManager ]                    [ PostgreSQL Database ]
-          |                                                     | (On Poison Pill Error)
-          v (Local Ref Count Broadcast)                         v
-[ Connected Client Sockets ]                          [ DLQ stream:chat-messages:dlq ]
+          v (Membership + Save)                                 v (Live Fanout)
+[ PostgreSQL Database ]                                [ PUBLISH room:{roomId} ]
+                                                                |
+                                                                v
+                                                   [ WS Service SubscriptionManager ]
+                                                                |
+                                                                v (Local Ref Count Broadcast)
+                                                   [ Connected Client Sockets ]
 ```
 
 ---
@@ -46,13 +43,12 @@ This guide covers the dual-path messaging pipeline, Redis Pub/Sub fanout, Redis 
 
 | Component | Key Source File | Responsibility |
 | :--- | :--- | :--- |
-| **Message Ingestion & Pub/Sub** | `project/apps/chat-service/src/controllers/createMessage.ts` | Validates membership, publishes to `room:{id}`, appends to stream |
-| **Stream Persistence Worker** | `project/apps/chat-service/src/lib/streamWorker.ts` | Consumes `stream:chat-messages`, batches DB inserts, manages DLQ & `XAUTOCLAIM` |
-| **Membership Validation** | `project/apps/chat-service/src/lib/membership.ts` | In-memory `SISMEMBER` check on `room:{id}:members` with self-healing DB fallback |
+| **Message Ingestion & Pub/Sub** | `project/apps/api-service/src/controllers/chat/createMessage.ts` | Validates membership & `parentId`, saves to PostgreSQL, publishes to `room:{id}` |
+| **Membership Validation** | `project/apps/api-service/src/controllers/@helpers.ts` | `isUserInRoom` checks Redis `room:{id}:members` with self-healing DB fallback |
 | **WS Subscription Manager** | `project/apps/ws-service/src/subscriptionManager.ts` | Reference counts local room connections; subscribes to Redis only when local clients exist |
-| **WebSocket Server** | `project/apps/ws-service/src/wss.ts` | Connection handshake, JWT auth, ping/pong heartbeat, socket registration |
+| **WebSocket Server** | `project/apps/ws-service/src/wss.ts` | Connection handshake, secret + ticket auth, ping/pong heartbeat, socket registration |
 | **Multi-Tab Presence** | `project/apps/ws-service/src/wss.ts` | Tracks tabs via Redis Hash `ws:user:{id}:sessions` with atomic `HDEL` on disconnect |
-| **Shared Message Schemas** | `project/packages/validation/src/chat.ts` | Zod schemas and TypeScript types for all WebSocket and HTTP payloads |
+| **Shared Message Schemas** | `project/packages/validation/src/schemas/chat.ts` | Zod schemas and TypeScript types for all WebSocket and HTTP payloads |
 
 ---
 
@@ -150,11 +146,9 @@ Run existing unit and integration tests:
 ```bash
 # In project root (cd project)
 # Test SubscriptionManager reference counting
-pnpm --filter ws-service test src/__tests__/subscriptionManager.test.ts
+pnpm vitest run apps/ws-service/src/__tests__/subscriptionManager.test.ts
 
-# Test StreamWorker batching, DLQ routing, and auto-claim
-pnpm --filter chat-service test src/__tests__/streamWorker.test.ts
-
-# Test membership caching and DB fallback
-pnpm --filter chat-service test src/__tests__/membership.test.ts
+# Test message controllers and membership caching
+pnpm vitest run apps/api-service/src/__tests__/messageControllers.test.ts
+pnpm vitest run apps/api-service/src/__tests__/membership.test.ts
 ```

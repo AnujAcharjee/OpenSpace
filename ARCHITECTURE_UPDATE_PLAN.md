@@ -108,19 +108,19 @@
 
 ## Phase 4: Consolidate `http-service` & `chat-service` into `apps/api-service` & Unify Write Path
 
-- [ ] **4.1 Merge `apps/http-service` and `apps/chat-service` into `apps/api-service`**
+- [x] **4.1 Merge `apps/http-service` and `apps/chat-service` into `apps/api-service`**
   - **Files**: `apps/api-service/src/routes/*`, `apps/api-service/src/controllers/*`, `apps/api-service/src/index.ts`, `apps/api-service/package.json`
   - **Changes**:
     - Rename/consolidate `apps/http-service` into `apps/api-service` and port `createMessage`, `editMessageText`, `deleteMessage`, and `getRoomMessages` from `apps/chat-service` under `/api/v1/chat`.
     - Unify `room:<roomId>:members` Redis cache helpers (`defaultRoom.ts` + `@helpers.ts`) into one shared module inside `api-service`.
 
-- [ ] **4.2 Retire divergent write-behind `StreamWorker` & dead code**
+- [x] **4.2 Retire divergent write-behind `StreamWorker` & dead code**
   - **Changes**:
     - Standardize on synchronous PostgreSQL write + Redis `PUBLISH room:<roomId>` (`createMessage.ts`).
     - Remove `publishMessage.ts`, `streamWorker.ts`, `streamRedis` client setup, and dead `getRoomHistory.ts` completely.
     - *(Re-introduce a Redis Stream consumer only when a concrete async feature like push notifications or search indexing needs it.)*
 
-- [ ] **4.3 Remove `apps/chat-service` & `apps/http-service` references from Gateway, Env, Compose, and CI**
+- [x] **4.3 Remove `apps/chat-service` & `apps/http-service` references from Gateway, Env, Compose, and CI**
   - **Files**: `apps/api-gateway/src/index.ts`, `apps/api-gateway/src/proxy/targets.ts`, `packages/env/src/index.ts`, `docker-compose.full.yml`, `docker-compose.ec2-api.yml`, `docker-compose.ec2-realtime.yml`, `.github/workflows/deploy.yml`, `turbo.json`
   - **Changes**:
     - Route `/api/v1/auth`, `/api/v1/users`, `/api/v1/rooms`, and `/api/v1/chat` to `API_SERVICE_URLS` / `API_SERVICE_URL` (supporting `HTTP_SERVICE_URL` fallback during transition if needed) in `api-gateway`.

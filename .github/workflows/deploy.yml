@@ -76,8 +76,7 @@ jobs:
       matrix:
         service:
           - api-gateway
-          - http-service
-          - chat-service
+          - api-service
           - ws-service
     steps:
       - name: Checkout Code
@@ -186,7 +185,7 @@ jobs:
 
             # 4. Stop old containers cleanly and start updated deployment
             docker compose down 2>/dev/null || true
-            docker rm -f openspace_caddy openspace_api_gateway openspace_http_service openspace_chat_service openspace_ws_service collab_caddy collab_api_gateway collab_http_service collab_chat_service collab_ws_service 2>/dev/null || true
+            docker rm -f openspace_caddy openspace_api_gateway openspace_api_service openspace_http_service openspace_chat_service openspace_ws_service collab_caddy collab_api_gateway collab_http_service collab_chat_service collab_ws_service 2>/dev/null || true
             docker compose up -d --remove-orphans --force-recreate
 
             # 5. Clean untagged dangling images after deployment

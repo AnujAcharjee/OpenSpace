@@ -11,10 +11,11 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { userRouter } from './routes/user.js';
 import { loggingMiddleware } from './middleware/loggingMiddleware.js';
 import { authRouter } from './routes/auth.js';
+import { chatRouter } from './routes/chat.js';
 import { requireGatewaySecret } from './middleware/requireGatewaySecret.js';
 import { attachUserContext } from './middleware/attachUserContext.js';
 
-const PORT = resolveServicePort(env.HTTP_SERVICE_URL);
+const PORT = resolveServicePort(env.API_SERVICE_URL ?? env.HTTP_SERVICE_URL);
 
 const app = express();
 
@@ -39,9 +40,10 @@ app.get('/health', (_req: Request, res: Response) => {
 app.use('/api/v1/auth', requireGatewaySecret, authRouter);
 app.use('/api/v1/users', requireGatewaySecret, attachUserContext, userRouter);
 app.use('/api/v1/rooms', requireGatewaySecret, attachUserContext, roomRouter);
+app.use('/api/v1/chat', requireGatewaySecret, attachUserContext, chatRouter);
 
 app.use(errorHandler);
 
 app.listen(PORT, () => {
-  logger.info(`HTTP service running on port: ${PORT}`);
+  logger.info(`API service running on port: ${PORT}`);
 });

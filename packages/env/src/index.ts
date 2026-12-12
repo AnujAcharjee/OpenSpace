@@ -180,6 +180,8 @@ export const envSchema = z.object({
   CORS_ORIGINS: optionalNonEmptyString,
   API_GATEWAY_URL: z.string().trim().url(),
 
+  API_SERVICE_URL: optionalUrl,
+  API_SERVICE_URLS: optionalNonEmptyString,
   HTTP_SERVICE_URL: optionalUrl,
   HTTP_SERVICE_URLS: optionalNonEmptyString,
   CHAT_SERVICE_URL: optionalUrl,

@@ -1,4 +1,4 @@
-eimport type { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import type { ClientRequest, IncomingMessage } from 'http';
 

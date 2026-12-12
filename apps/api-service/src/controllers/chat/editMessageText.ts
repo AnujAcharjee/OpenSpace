@@ -1,9 +1,9 @@
 import type { Request, Response } from 'express';
 import type { EditMessageTextInput } from '@repo/validation';
 import { prisma } from '@repo/db';
-import { isUserInRoom, toChatMessageRecord } from './@helpers.js';
-import { logger } from '../lib/logger.js';
-import { redis } from '../lib/redis.js';
+import { isUserInRoom, toChatMessageRecord } from '../@helpers.js';
+import { logger } from '../../lib/logger.js';
+import { redis } from '../../lib/redis.js';
 
 export const editMessageText = async (req: Request, res: Response) => {
   const { id } = req.params as EditMessageTextInput['params'];

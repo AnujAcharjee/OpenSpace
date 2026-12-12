@@ -2,9 +2,9 @@ import type { Request, Response } from 'express';
 import type { CreateMessageInput } from '@repo/validation';
 import { v4 as uuidv4 } from 'uuid';
 import { prisma, MessageType } from '@repo/db';
-import { isUserInRoom, toChatMessageRecord } from './@helpers.js';
-import { logger } from '../lib/logger.js';
-import { redis } from '../lib/redis.js';
+import { isUserInRoom, toChatMessageRecord } from '../@helpers.js';
+import { logger } from '../../lib/logger.js';
+import { redis } from '../../lib/redis.js';
 
 export const createMessage = async (req: Request, res: Response) => {
   const { text, attachments, roomId, parentId, type } = req.body as CreateMessageInput['body'];

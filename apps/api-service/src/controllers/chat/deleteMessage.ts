@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
 import type { DeleteMessageInput } from '@repo/validation';
 import { prisma } from '@repo/db';
-import { logger } from '../lib/logger.js';
-import { redis } from '../lib/redis.js';
+import { logger } from '../../lib/logger.js';
+import { redis } from '../../lib/redis.js';
 
 export const deleteMessage = async (req: Request, res: Response) => {
   const { id } = req.params as DeleteMessageInput['params'];
