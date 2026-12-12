@@ -34,11 +34,23 @@ export const createDirectRoomSchema = z.object({
 
 export type CreateDirectRoomInput = z.infer<typeof createDirectRoomSchema>['body'];
 
+const roomTopicSchema = z
+  .string({ message: 'topic must be a string' })
+  .trim()
+  .min(1, { message: 'topic cannot be empty' })
+  .max(32, { message: 'topic must be at most 32 characters' });
+
+const roomTopicsSchema = z
+  .array(roomTopicSchema)
+  .max(10, { message: 'At most 10 topics allowed' });
+
 export const createGroupRoomSchema = z.object({
   body: z.object({
     name: roomNameSchema,
     description: roomDescriptionSchema.optional(),
     avatarUrl: z.string().nullable().optional(),
+    isPrivate: z.boolean().optional().default(false),
+    topics: roomTopicsSchema.optional().default([]),
     memberUsernames: z.array(usernameSchema).default([]),
   }),
 });
@@ -51,6 +63,8 @@ export const createRoomSchema = z.object({
     name: roomNameSchema.optional(),
     description: roomDescriptionSchema.optional(),
     avatarUrl: z.string().nullable().optional(),
+    isPrivate: z.boolean().optional().default(false),
+    topics: roomTopicsSchema.optional().default([]),
     targetUserId: uuidSchema('targetUserId must be a valid UUID').optional(),
     memberUsernames: z.array(usernameSchema).default([]),
   }),
@@ -63,12 +77,16 @@ const editRoomBodySchema = z
     name: roomNameSchema.optional(),
     description: roomDescriptionSchema.optional(),
     avatarUrl: z.string().nullable().optional(),
+    isPrivate: z.boolean().optional(),
+    topics: roomTopicsSchema.optional(),
   })
   .superRefine((body, ctx) => {
     if (
       body.name === undefined &&
       body.description === undefined &&
-      body.avatarUrl === undefined
+      body.avatarUrl === undefined &&
+      body.isPrivate === undefined &&
+      body.topics === undefined
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -110,8 +128,14 @@ export const searchRoomsSchema = z.object({
       .max(100, { message: 'name must be at most 100 characters' })
       .optional()
       .default(''),
+    topic: z
+      .string({ message: 'topic must be a string' })
+      .trim()
+      .max(32, { message: 'topic must be at most 32 characters' })
+      .optional()
+      .default(''),
     page: z.coerce.number().int().min(1).optional().default(1),
-    limit: z.coerce.number().int().min(1).max(50).optional().default(20),
+    limit: z.coerce.number().int().min(1).max(50).optional().default(10),
   }),
 });
 
@@ -182,6 +206,9 @@ export const roomResponseSchema = z.object({
   name: z.string().max(100).nullable().optional(),
   description: z.string().nullable().optional(),
   avatarUrl: z.string().nullable().optional(),
+  isPrivate: z.boolean().optional(),
+  topics: z.array(z.string()).optional(),
+  memberCount: z.number().int().nonnegative().optional(),
   creatorId: uuidSchema('creatorId must be a valid UUID').nullable().optional(),
   createdAt: isoDatetimeSchema('createdAt must be a valid ISO datetime'),
   updatedAt: isoDatetimeSchema('updatedAt must be a valid ISO datetime'),

@@ -15,11 +15,29 @@ const VALID_UUID_2 = 'b0000000-0000-0000-0000-000000000002';
 
 describe('Validation Schemas', () => {
   describe('searchRoomsSchema', () => {
-    it('should parse an empty query object and provide default empty string', () => {
+    it('should parse an empty query object and provide Explore defaults', () => {
       const result = searchRoomsSchema.safeParse({ query: {} });
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.data.query.name).toBe('');
+        expect(result.data.query.topic).toBe('');
+        expect(result.data.query.limit).toBe(10);
+      }
+    });
+
+    it('should validate group room creation with isPrivate and topics', () => {
+      const result = createGroupRoomSchema.safeParse({
+        body: {
+          name: 'Design Guild',
+          isPrivate: true,
+          topics: ['Design', 'Art'],
+          memberUsernames: [],
+        },
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body.isPrivate).toBe(true);
+        expect(result.data.body.topics).toEqual(['Design', 'Art']);
       }
     });
 

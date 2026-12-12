@@ -123,6 +123,8 @@ describe('HTTP Service - Room Management (1-to-1 and Groups)', () => {
 
       expect(mockPrisma.chatRoom.findMany).toHaveBeenCalledWith({
         where: {
+          type: 'GROUP',
+          isPrivate: false,
           name: {
             contains: 'engineering',
             mode: 'insensitive',
@@ -130,7 +132,16 @@ describe('HTTP Service - Room Management (1-to-1 and Groups)', () => {
         },
         include: {
           creator: true,
+          _count: {
+            select: {
+              members: true,
+            },
+          },
           members: {
+            take: 10,
+            orderBy: {
+              createdAt: 'asc',
+            },
             include: {
               user: true,
             },
@@ -140,7 +151,7 @@ describe('HTTP Service - Room Management (1-to-1 and Groups)', () => {
           updatedAt: 'desc',
         },
         skip: 0,
-        take: 20,
+        take: 10,
       });
 
       expect(res.status).toHaveBeenCalledWith(200);

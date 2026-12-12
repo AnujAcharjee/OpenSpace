@@ -49,7 +49,7 @@ async function seedCommonRooms() {
   console.log('   OpenSpace - Seed Common Chat Rooms        ');
   console.log('=============================================\n');
 
-  const { prisma, env } = await import('./index.js');
+  const { prisma, env, MessageType, RoomMemberRole } = await import('./index.js');
 
   try {
     const dbUrl = new URL(env.DATABASE_URL);
@@ -57,44 +57,19 @@ async function seedCommonRooms() {
     console.log(`Database Name:        ${dbUrl.pathname}`);
     console.log(`Environment Mode:     ${process.env.ENV_TARGET || (env.isDev ? 'local' : 'cloud')}\n`);
   } catch {
-    console.log(`Database URL: configured\n`);
+    console.log('Database URL: configured\n');
   }
 
-  // 1. Check if public tables exist
-  const existingTables = await prisma.$queryRawUnsafe<Array<{ table_name: string }>>(
-    `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`
-  );
-  const tableNames = new Set(existingTables.map((t) => t.table_name.toLowerCase()));
-
-  if (!tableNames.has('chatroom') || !tableNames.has('chatroommember') || !tableNames.has('user')) {
-    console.error('ERROR: Required tables (ChatRoom, ChatRoomMember, User) do not exist in the database.');
-    console.error('Please run database migrations or push the schema first:');
-    console.error('  pnpm --filter @repo/db db:push\n');
-    process.exit(1);
-  }
-
-  // 2. Inspect ChatRoom columns for backward & forward schema compatibility
-  const chatRoomColumns = await prisma.$queryRawUnsafe<Array<{ column_name: string }>>(
-    `SELECT column_name FROM information_schema.columns WHERE lower(table_name) = 'chatroom' AND table_schema = 'public'`
-  );
-  const roomColSet = new Set(chatRoomColumns.map((c) => c.column_name.toLowerCase()));
-
-  const hasTypeCol = roomColSet.has('type');
-  const hasIsPrivateCol = roomColSet.has('isprivate');
-  const hasTopicsCol = roomColSet.has('topics');
-  const hasAvatarUrlCol = roomColSet.has('avatarurl');
-  const hasDescriptionCol = roomColSet.has('description');
-  const hasCreatorIdCol = roomColSet.has('creatorid');
-
-  // 3. Find default creator user
+  // 1. Find default creator user
   const allUsers = await prisma.user.findMany({
     select: { id: true, username: true, email: true },
     orderBy: { createdAt: 'asc' },
   });
 
-  let defaultCreator = allUsers.find(
-    (u) => u.username === 'anuj-admin' || u.username === 'catadmin'
-  ) || allUsers[0] || null;
+  const defaultCreator =
+    allUsers.find((u) => u.username === 'anuj-admin' || u.username === 'catadmin') ||
+    allUsers[0] ||
+    null;
 
   if (defaultCreator) {
     console.log(`Default Room Creator: @${defaultCreator.username} (${defaultCreator.id})`);
@@ -104,138 +79,95 @@ async function seedCommonRooms() {
 
   console.log(`Total existing users to enroll: ${allUsers.length}\n`);
 
-  // 4. Create or verify each common room
+  // 2. Create or update each common room
   for (const roomDef of COMMON_ROOMS) {
-    const existing = await prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(
-      `SELECT id, name FROM "ChatRoom" WHERE id = $1`,
-      roomDef.id
-    );
+    const existing = await prisma.chatRoom.findUnique({
+      where: { id: roomDef.id },
+      select: { id: true, name: true },
+    });
 
-    if (existing && existing.length > 0 && existing[0]) {
-      console.log(`[EXISTS]  #${existing[0].name} (ID: ${roomDef.id})`);
+    if (existing) {
+      console.log(`[EXISTS]  #${existing.name} (ID: ${roomDef.id})`);
     } else {
-      // Build dynamic column insert based on schema columns
-      const insertCols: string[] = ['"id"', '"name"', '"createdAt"', '"updatedAt"'];
-      const insertParams: any[] = [roomDef.id, roomDef.name, new Date(), new Date()];
-      let paramIdx = 5;
-
-      if (hasDescriptionCol) {
-        insertCols.push('"description"');
-        insertParams.push(roomDef.description);
-      }
-      if (hasCreatorIdCol && defaultCreator) {
-        insertCols.push('"creatorId"');
-        insertParams.push(defaultCreator.id);
-      }
-      if (hasAvatarUrlCol) {
-        insertCols.push('"avatarUrl"');
-        insertParams.push(null);
-      }
-      if (hasTypeCol) {
-        insertCols.push('"type"');
-        insertParams.push(roomDef.type);
-      }
-      if (hasIsPrivateCol) {
-        insertCols.push('"isPrivate"');
-        insertParams.push(roomDef.isPrivate);
-      }
-      if (hasTopicsCol) {
-        insertCols.push('"topics"');
-        insertParams.push(roomDef.topics);
-      }
-
-      const placeholders = insertParams.map((_, i) => `$${i + 1}`).join(', ');
-      const query = `INSERT INTO "ChatRoom" (${insertCols.join(', ')}) VALUES (${placeholders})`;
-
-      await prisma.$executeRawUnsafe(query, ...insertParams);
+      await prisma.chatRoom.create({
+        data: {
+          id: roomDef.id,
+          name: roomDef.name,
+          description: roomDef.description,
+          type: roomDef.type,
+          isPrivate: roomDef.isPrivate,
+          topics: roomDef.topics,
+          creatorId: defaultCreator?.id ?? null,
+        },
+      });
       console.log(`[CREATED] #${roomDef.name} (ID: ${roomDef.id})`);
     }
 
-    // 5. Enroll all existing users into the room
+    // 3. Enroll all existing users into the room
     if (allUsers.length > 0) {
-      let enrolledCount = 0;
-      for (const user of allUsers) {
-        const isOwner = defaultCreator && user.id === defaultCreator.id;
-        const role = isOwner ? 'OWNER' : 'MEMBER';
-        const memberId = crypto.randomUUID();
-
-        // Idempotent upsert via raw SQL for maximum compatibility
-        await prisma.$executeRawUnsafe(
-          `INSERT INTO "ChatRoomMember" ("id", "roomId", "userId", "role", "createdAt")
-           VALUES ($1, $2, $3, $4::"RoomMemberRole", $5)
-           ON CONFLICT ("roomId", "userId") DO NOTHING`,
-          memberId,
-          roomDef.id,
-          user.id,
-          role,
-          new Date()
-        );
-        enrolledCount++;
-      }
-      console.log(`          Enrolled ${enrolledCount} users into #${roomDef.name}`);
+      await prisma.chatRoomMember.createMany({
+        data: allUsers.map((user) => ({
+          id: crypto.randomUUID(),
+          roomId: roomDef.id,
+          userId: user.id,
+          role:
+            defaultCreator && user.id === defaultCreator.id
+              ? RoomMemberRole.OWNER
+              : RoomMemberRole.MEMBER,
+        })),
+        skipDuplicates: true,
+      });
+      console.log(`          Enrolled ${allUsers.length} users into #${roomDef.name}`);
     }
 
-    // 6. Seed initial welcome message if room has zero messages
+    // 4. Seed initial welcome message if room has zero messages
     if (defaultCreator) {
-      const msgCountRes = await prisma.$queryRawUnsafe<Array<{ count: string | number }>>(
-        `SELECT COUNT(*) as count FROM "ChatMessage" WHERE "roomId" = $1`,
-        roomDef.id
-      );
-      const msgCount = Number(msgCountRes[0]?.count ?? 0);
+      const msgCount = await prisma.chatMessage.count({
+        where: { roomId: roomDef.id },
+      });
 
       if (msgCount === 0) {
-        const msgId = crypto.randomUUID();
-        const welcomeText = `Welcome to #${roomDef.name}! Feel free to say hi.`;
-
-        await prisma.$executeRawUnsafe(
-          `INSERT INTO "ChatMessage" ("id", "roomId", "userId", "type", "text", "isDeleted", "createdAt", "updatedAt")
-           VALUES ($1, $2, $3, 'SYSTEM'::"MessageType", $4, false, $5, $6)`,
-          msgId,
-          roomDef.id,
-          defaultCreator.id,
-          welcomeText,
-          new Date(),
-          new Date()
-        );
+        await prisma.chatMessage.create({
+          data: {
+            id: crypto.randomUUID(),
+            roomId: roomDef.id,
+            userId: defaultCreator.id,
+            type: MessageType.SYSTEM,
+            text: `Welcome to #${roomDef.name}! Feel free to say hi.`,
+          },
+        });
         console.log(`          Created initial system welcome message in #${roomDef.name}`);
       }
     }
   }
 
-  // 7. Print final summary
+  // 5. Print final summary
   console.log('\n---------------------------------------------');
   console.log('   Summary of Seeded Chat Rooms              ');
   console.log('---------------------------------------------');
 
-  const summary = await prisma.$queryRawUnsafe<
-    Array<{
-      id: string;
-      name: string;
-      member_count: string | number;
-      message_count: string | number;
-    }>
-  >(
-    `SELECT r.id, r.name,
-            COUNT(DISTINCT m.id) as member_count,
-            COUNT(DISTINCT msg.id) as message_count
-     FROM "ChatRoom" r
-     LEFT JOIN "ChatRoomMember" m ON r.id = m."roomId"
-     LEFT JOIN "ChatMessage" msg ON r.id = msg."roomId"
-     WHERE r.id IN ($1, $2, $3)
-     GROUP BY r.id, r.name
-     ORDER BY r.name ASC`,
-    COMMON_ROOMS[0]!.id,
-    COMMON_ROOMS[1]!.id,
-    COMMON_ROOMS[2]!.id
-  );
+  const rooms = await prisma.chatRoom.findMany({
+    where: { id: { in: COMMON_ROOMS.map((r) => r.id) } },
+    select: {
+      id: true,
+      name: true,
+      _count: {
+        select: {
+          members: true,
+          messages: true,
+        },
+      },
+    },
+    orderBy: { name: 'asc' },
+  });
 
   console.table(
-    summary.map((s) => ({
-      ID: s.id,
-      Name: s.name,
-      Members: Number(s.member_count),
-      Messages: Number(s.message_count),
-    }))
+    rooms.map((r) => ({
+      ID: r.id,
+      Name: r.name,
+      Members: r._count.members,
+      Messages: r._count.messages,
+    })),
   );
 
   console.log('All 3 common chat rooms are ready!\n');

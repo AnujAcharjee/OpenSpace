@@ -50,8 +50,15 @@ vi.mock('@repo/env', () => ({
   env: {
     WS_SERVICE_URL: 'http://localhost:3002',
     INSTANCE_NAME: 'ws-test-1',
+    GATEWAY_INTERNAL_SECRET: 'test-gateway-secret',
   },
-  resolveServicePort: () => 3002,
+  resolveServicePort: () => 0,
+}));
+
+vi.mock('@repo/db', () => ({
+  prisma: {
+    $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+  },
 }));
 
 vi.mock('../redis.js', () => ({
@@ -92,26 +99,45 @@ describe('ws-service startWebSocketServer', () => {
     vi.clearAllMocks();
   });
 
-  it('rejects verifyClient when ticket is missing or invalid, and accepts valid ticket', async () => {
+  it('rejects verifyClient when x-gateway-secret or ticket is missing/invalid, and accepts valid secret + ticket', async () => {
     const wss = await startWebSocketServer();
     expect(wss).toBeDefined();
     const verifyClient = capturedOptions.value!.verifyClient;
 
-    // Missing ticket
+    // Missing gateway secret
+    const cbNoSecret = vi.fn();
+    verifyClient({ req: { url: '/ws?ticket=t1', headers: {} } }, cbNoSecret);
+    expect(cbNoSecret).toHaveBeenCalledWith(false, 403, 'Forbidden');
+
+    // Missing ticket (with valid secret)
     const cbMissing = vi.fn();
-    verifyClient({ req: { url: '/ws' } }, cbMissing);
+    verifyClient(
+      { req: { url: '/ws', headers: { 'x-gateway-secret': 'test-gateway-secret' } } },
+      cbMissing,
+    );
     expect(cbMissing).toHaveBeenCalledWith(false, 401, 'Unauthorized');
 
     // Invalid / expired ticket
     mockRedisGetdel.mockResolvedValueOnce(null);
     const cbInvalid = vi.fn();
-    verifyClient({ req: { url: '/ws?ticket=bad-ticket' } }, cbInvalid);
+    verifyClient(
+      {
+        req: {
+          url: '/ws?ticket=bad-ticket',
+          headers: { 'x-gateway-secret': 'test-gateway-secret' },
+        },
+      },
+      cbInvalid,
+    );
     await vi.waitFor(() => expect(cbInvalid).toHaveBeenCalledWith(false, 401, 'Unauthorized'));
 
-    // Valid ticket
+    // Valid secret + valid ticket
     const user = { id: 'u1', username: 'alice', email: 'a@b.com' };
     mockRedisGetdel.mockResolvedValueOnce(JSON.stringify(user));
-    const reqObj: Record<string, unknown> = { url: '/ws?ticket=good-ticket' };
+    const reqObj: Record<string, unknown> = {
+      url: '/ws?ticket=good-ticket',
+      headers: { 'x-gateway-secret': 'test-gateway-secret' },
+    };
     const cbValid = vi.fn();
     verifyClient({ req: reqObj }, cbValid);
     await vi.waitFor(() => expect(cbValid).toHaveBeenCalledWith(true));

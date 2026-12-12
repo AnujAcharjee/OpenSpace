@@ -21,7 +21,16 @@ export const hydrateUser = async (req: Request, res: Response) => {
           chatRoom: {
             include: {
               creator: true,
+              _count: {
+                select: {
+                  members: true,
+                },
+              },
               members: {
+                take: 50,
+                orderBy: {
+                  createdAt: 'asc',
+                },
                 include: {
                   user: true,
                 },

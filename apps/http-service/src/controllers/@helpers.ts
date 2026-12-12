@@ -47,18 +47,23 @@ export function toRoomRecord(
   room: ChatRoom & {
     creator?: User | null;
     members?: (ChatRoomMember & { user?: User | null })[];
+    _count?: { members?: number };
   },
 ): RoomRecord {
+  const members = (room.members ?? []).map(toRoomMemberRecord);
   return {
     id: room.id,
     type: room.type,
     name: room.name ?? null,
     description: room.description ?? null,
     avatarUrl: room.avatarUrl ?? null,
+    isPrivate: room.isPrivate ?? false,
+    topics: room.topics ?? [],
+    memberCount: room._count?.members ?? members.length,
     creatorId: room.creatorId ?? null,
     createdAt: room.createdAt?.toISOString() ?? new Date(0).toISOString(),
     updatedAt: room.updatedAt?.toISOString() ?? new Date(0).toISOString(),
     creator: room.creator ? toUserRecord(room.creator) : null,
-    members: (room.members ?? []).map(toRoomMemberRecord),
+    members,
   };
 }

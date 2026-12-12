@@ -57,18 +57,18 @@
 
 ## Phase 2: Database Schema Evolution & Versioned Migrations
 
-- [ ] **2.1 Align `ChatRoom` schema with Explore & seed requirements**
+- [x] **2.1 Align `ChatRoom` schema with Explore & seed requirements**
   - **Files**: `packages/db/prisma/schema.prisma`, `packages/db/src/seed-rooms.ts`, `packages/validation/src/schemas/room.ts`
   - **Changes**:
     - Add `isPrivate Boolean @default(false)` and `topics String[] @default([])` (plus index on `isPrivate`) to `ChatRoom` in `schema.prisma`.
     - Update `seed-rooms.ts` to write `isPrivate` and `topics` directly via Prisma instead of probing `information_schema.columns`.
     - Align `createGroupRoomSchema`, `editRoomSchema`, `searchRoomsSchema`, and `roomResponseSchema` in `@repo/validation`.
 
-- [ ] **2.2 Initialize versioned Prisma migrations**
+- [x] **2.2 Initialize versioned Prisma migrations**
   - **Directory**: `packages/db/prisma/migrations/`
   - **Change**: Create baseline migration (`prisma migrate dev --name init_and_room_privacy_topics`) and replace `db push` workflows with `prisma migrate deploy` for staging/production.
 
-- [ ] **2.3 Harden `searchRooms` & `hydrateUser` queries**
+- [x] **2.3 Harden `searchRooms` & `hydrateUser` queries**
   - **Files**: `apps/http-service/src/controllers/room/searchRooms.ts`, `apps/http-service/src/controllers/user/hydrateUser.ts`
   - **Changes**:
     - Restrict `GET /api/v1/rooms/search` (Explore) to `type: 'GROUP'` and `isPrivate: false`, add optional `topic` filter and `page`/`limit` pagination (default `limit: 10`, max `50`).
@@ -80,7 +80,7 @@
 
 ## Phase 3: Gateway-Fronted WebSockets (`/ws`)
 
-- [ ] **3.1 Enforce edge checks on `api-gateway` WebSocket upgrades**
+- [x] **3.1 Enforce edge checks on `api-gateway` WebSocket upgrades**
   - **Files**: `apps/api-gateway/src/index.ts`, `apps/api-gateway/src/proxy/createServiceProxy.ts`
   - **Changes**:
     - Replace bare `server.on('upgrade', wsProxy.upgrade)` with an explicit `upgrade` handler that:
@@ -90,13 +90,13 @@
       4. Injects `x-gateway-secret` and `x-request-id` headers, then invokes `wsProxy.upgrade(req, socket, head)`.
     - Clean up the redundant Express `app.use('/ws', ...)` middleware chain or share the same rate-limit/origin helper cleanly.
 
-- [ ] **3.2 Enforce `x-gateway-secret` & HTTP server wrapper in `ws-service`**
+- [x] **3.2 Enforce `x-gateway-secret` & HTTP server wrapper in `ws-service`**
   - **Files**: `apps/ws-service/src/wss.ts`, `apps/ws-service/src/index.ts`
   - **Changes**:
     - Wrap `WebSocketServer({ noServer: true })` with Node `http.createServer(...)` so `ws-service` handles HTTP routes (`/health`, `/ready`) and `upgrade` on the same port (`3002`).
     - On `upgrade` / `verifyClient`, require `x-gateway-secret === env.GATEWAY_INTERNAL_SECRET` before checking `?ticket=` via `redis.getdel`.
 
-- [ ] **3.3 Update `web2.0` WS client & environment config**
+- [x] **3.3 Update `web2.0` WS client & environment config**
   - **Files**: `apps/web2.0/ws/index.ts`, `.env.dev.example`, `.env.production.example`
   - **Changes**:
     - Point `NEXT_PUBLIC_WS_SRV_URL` through `api-gateway` (`ws://localhost:3005/ws` in dev, `wss://<API_DOMAIN>/ws` in prod).

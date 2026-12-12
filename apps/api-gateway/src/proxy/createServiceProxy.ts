@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+eimport type { Request, Response } from 'express';
 import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import type { ClientRequest, IncomingMessage } from 'http';
 
@@ -59,6 +59,18 @@ export function createServiceProxy({
         // Restream body if parsed by upstream middleware
         if (r.body && Object.keys(r.body as object).length > 0) {
           fixRequestBody(proxyReq, r);
+        }
+      },
+
+      proxyReqWs(proxyReq: ClientRequest, req: IncomingMessage) {
+        const r = req as Partial<Request>;
+
+        if (r.requestId) {
+          proxyReq.setHeader('x-request-id', r.requestId);
+        }
+
+        if (internalSecret) {
+          proxyReq.setHeader('x-gateway-secret', internalSecret);
         }
       },
 

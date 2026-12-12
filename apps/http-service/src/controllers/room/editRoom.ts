@@ -58,6 +58,10 @@ export const editRoom = async (req: Request, res: Response) => {
         ...(data.name !== undefined && { name: data.name.trim() }),
         ...(data.description !== undefined && { description: data.description }),
         ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
+        ...(data.isPrivate !== undefined && { isPrivate: data.isPrivate }),
+        ...(data.topics !== undefined && {
+          topics: [...new Set(data.topics.map((t) => t.trim()).filter(Boolean))],
+        }),
         updatedAt: new Date(),
       },
       include: {

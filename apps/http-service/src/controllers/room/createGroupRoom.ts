@@ -7,7 +7,14 @@ import { toRoomRecord } from '../@helpers.js';
 import { AppError } from '../../utils/appError.js';
 
 export const createGroupRoom = async (req: Request, res: Response) => {
-  const { name, description, avatarUrl, memberUsernames = [] } = req.body as CreateGroupRoomInput;
+  const {
+    name,
+    description,
+    avatarUrl,
+    isPrivate = false,
+    topics = [],
+    memberUsernames = [],
+  } = req.body as CreateGroupRoomInput;
   const currentUserId = req.user?.id;
 
   if (!currentUserId) {
@@ -59,6 +66,8 @@ export const createGroupRoom = async (req: Request, res: Response) => {
       name: name.trim(),
       description: description?.trim() || null,
       avatarUrl: avatarUrl?.trim() || null,
+      isPrivate: Boolean(isPrivate),
+      topics: [...new Set(topics.map((t) => t.trim()).filter(Boolean))],
       creatorId: currentUserId,
       updatedAt: new Date(),
       members: {

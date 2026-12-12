@@ -12,6 +12,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { rateLimit } from './middleware/rateLimit.js';
 import { authenticateRequest } from './middleware/authenticateRequest.js';
 import { createServiceProxy } from './proxy/createServiceProxy.js';
+import { createWsUpgradeHandler } from './proxy/wsUpgradeHandler.js';
 import { getChatServiceUrls, getHttpServiceUrls, getWsServiceUrls } from './proxy/targets.js';
 
 const PORT = resolveServicePort(env.API_GATEWAY_URL);
@@ -83,6 +84,11 @@ const server = app.listen(PORT, () => {
 
 if (wsServiceUrls.length) {
   const wsProxy = createServiceProxy({ urls: wsServiceUrls, internalSecret, ws: true });
-  app.use('/ws', rateLimit({ windowMs: 60_000, max: 300 }), authenticateRequest, wsProxy);
-  server.on('upgrade', wsProxy.upgrade);
+  server.on(
+    'upgrade',
+    createWsUpgradeHandler({
+      allowedOrigins,
+      wsProxy,
+    }),
+  );
 }

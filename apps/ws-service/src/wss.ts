@@ -1,5 +1,7 @@
+import http, { type IncomingMessage } from 'http';
 import { WebSocketServer } from 'ws';
 import { env, resolveServicePort } from '@repo/env';
+import { prisma } from '@repo/db';
 import { logger } from './logger.js';
 import type { AppWebSocket, SessionUser, AuthedRequest } from './types/wss.js';
 import { redis } from './redis.js';
@@ -9,9 +11,19 @@ const PORT = resolveServicePort(env.WS_SERVICE_URL);
 const HEARTBEAT_INTERVAL = 30_000;
 
 let server: WebSocketServer | null = null;
+let httpServer: http.Server | null = null;
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let isInitialized = false;
 let shutdownHandlersRegistered = false;
+
+function hasValidGatewaySecret(req: IncomingMessage): boolean {
+  const expected = env.GATEWAY_INTERNAL_SECRET?.trim();
+  if (!expected) return true;
+
+  const header = req.headers?.['x-gateway-secret'];
+  const provided = Array.isArray(header) ? header[0]?.trim() : header?.trim();
+  return Boolean(provided && provided === expected);
+}
 
 const userToWssMapKey = (uid: string): string => `ws-map:${uid}`;
 
@@ -35,11 +47,22 @@ function clearHeartbeat() {
   }
 }
 
-function closeServer(server: WebSocketServer): Promise<void> {
+function closeServer(wss: WebSocketServer): Promise<void> {
   return new Promise((resolve, reject) => {
-    server.close((err) => {
+    wss.close((err) => {
       if (err) {
         reject(err);
+        return;
+      }
+
+      if (httpServer?.listening) {
+        httpServer.close((httpErr) => {
+          if (httpErr) {
+            reject(httpErr);
+            return;
+          }
+          resolve();
+        });
         return;
       }
 
@@ -109,8 +132,13 @@ function registerShutdownHandlers(wss: WebSocketServer) {
 function getWssServer(): WebSocketServer {
   if (!server) {
     server = new WebSocketServer({
-      port: PORT,
+      noServer: true,
       verifyClient: ({ req }, callback) => {
+        if (!hasValidGatewaySecret(req)) {
+          logger.warn({ url: req.url }, 'verifyClient: missing or invalid x-gateway-secret');
+          return callback(false, 403, 'Forbidden');
+        }
+
         const url = new URL(req.url ?? '/', 'http://localhost');
         const ticket = url.searchParams.get('ticket');
 
@@ -156,12 +184,66 @@ function getWssServer(): WebSocketServer {
 
     server.on('close', () => {
       clearHeartbeat();
+      if (httpServer?.listening) {
+        httpServer.close();
+      }
+      httpServer = null;
       isInitialized = false;
       server = null;
     });
   }
 
   return server;
+}
+
+function createWsHttpServer(wss: WebSocketServer): http.Server {
+  const srv = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+
+    if (req.method === 'GET' && pathname === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok' }));
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/ready') {
+      try {
+        await Promise.all([redis.ping(), prisma.$queryRaw`SELECT 1`]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ready' }));
+      } catch (err) {
+        logger.error({ err }, 'WS readiness check failed');
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'not_ready' }));
+      }
+      return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Not Found' }));
+  });
+
+  srv.on('upgrade', (req, socket, head) => {
+    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (pathname !== '/ws' && pathname !== '/') {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    if (!hasValidGatewaySecret(req)) {
+      logger.warn({ url: req.url }, 'Rejected WS upgrade without valid x-gateway-secret');
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  return srv;
 }
 
 export async function startWebSocketServer(): Promise<WebSocketServer> {
@@ -280,6 +362,16 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
         ws.close(1011, 'Internal server error');
       }
     });
+
+    if (!httpServer) {
+      httpServer = createWsHttpServer(wss);
+      await new Promise<void>((resolve) => {
+        httpServer!.listen(PORT, () => {
+          logger.info({ port: PORT }, 'WebSocket HTTP server listening');
+          resolve();
+        });
+      });
+    }
 
     startHeartbeat(wss);
     registerShutdownHandlers(wss);

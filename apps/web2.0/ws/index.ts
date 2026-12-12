@@ -1,4 +1,4 @@
-/**
+a/**
  * WS Client Singleton
  * Preserves exact ticket handshake, auto-reconnection with exponential backoff, and room lifecycle.
  */
@@ -24,7 +24,7 @@ class Ws {
 
   constructor() {}
 
-  #reconnect(user: WsTicketUser) {
+  #reconnect(user?: WsTicketUser) {
     if (this.#reconnectAttempts >= this.#maxReconnectAttempts) {
       console.error("Max re-connection attempts reached. Stopped re-trying.")
       return
@@ -46,7 +46,7 @@ class Ws {
     return this.#ws?.readyState === WebSocket.OPEN
   }
 
-  async connect(user: WsTicketUser) {
+  async connect(user?: WsTicketUser) {
     if (this.#ws && this.#ws.readyState === WebSocket.CONNECTING) {
       return
     }
@@ -56,12 +56,12 @@ class Ws {
       this.#ws.close(1000, "Reconnecting")
     }
 
-    // get ws ticket
+    // get ws ticket (identity is derived server-side from session cookie)
     let ticket: string | null = null
     try {
       const res = await axios.post<IssueTicketResponse>(
         `${usersApiUrl}/ws-ticket`,
-        user,
+        {},
         {
           withCredentials: true,
         }

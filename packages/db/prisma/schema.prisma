@@ -52,6 +52,8 @@ model ChatRoom {
   name        String?          @db.VarChar(100)
   description String?          @db.VarChar(255)
   avatarUrl   String?
+  isPrivate   Boolean          @default(false)
+  topics      String[]         @default([])
   creatorId   String?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
@@ -60,6 +62,7 @@ model ChatRoom {
   members     ChatRoomMember[]
 
   @@index([type])
+  @@index([type, isPrivate])
   @@index([name])
   @@index([updatedAt])
 }

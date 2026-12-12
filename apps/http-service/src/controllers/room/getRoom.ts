@@ -28,10 +28,11 @@ export const getRoom = async (req: Request, res: Response) => {
     throw new AppError('Room not found', 404);
   }
 
+  const isPublicGroup = room.type === 'GROUP' && room.isPrivate === false;
   const isMember =
     room.creatorId === userId || room.members.some((member) => member.userId === userId);
 
-  if (!isMember) {
+  if (!isMember && !isPublicGroup) {
     throw new AppError('Forbidden: You are not a member of this room', 403);
   }
 

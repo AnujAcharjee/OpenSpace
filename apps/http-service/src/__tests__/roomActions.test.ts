@@ -151,12 +151,12 @@ describe('http-service room actions', () => {
   });
 
   describe('searchRooms', () => {
-    it('paginates and filters rooms by name case-insensitively', async () => {
+    it('paginates and filters public GROUP rooms by name and topic', async () => {
       mockChatRoomFindMany.mockResolvedValue([{ id: 'r1', name: 'Design' }]);
       mockChatRoomCount.mockResolvedValue(15);
 
       const req = {
-        query: { name: '  des  ', page: '2', limit: '10' },
+        query: { name: '  des  ', topic: 'design', page: '2', limit: '10' },
       } as unknown as Request;
       const res = createMockRes();
 
@@ -164,7 +164,12 @@ describe('http-service room actions', () => {
 
       expect(mockChatRoomFindMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { name: { contains: 'des', mode: 'insensitive' } },
+          where: {
+            type: 'GROUP',
+            isPrivate: false,
+            name: { contains: 'des', mode: 'insensitive' },
+            topics: { has: 'design' },
+          },
           skip: 10,
           take: 10,
         }),
@@ -194,7 +199,10 @@ describe('http-service room actions', () => {
 
       expect(mockChatRoomFindMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {},
+          where: {
+            type: 'GROUP',
+            isPrivate: false,
+          },
           skip: 0,
           take: 50,
         }),

@@ -214,7 +214,7 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
   });
 
   describe('getRoom', () => {
-    it('rejects non-members (403) and allows room members (200)', async () => {
+    it('rejects non-members for private rooms (403) and allows room members (200)', async () => {
       const now = new Date('2026-01-01T00:00:00.000Z');
       mockPrisma.chatRoom.findUnique.mockResolvedValue({
         id: 'room-1',
@@ -222,6 +222,8 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
         name: 'Secret',
         description: null,
         avatarUrl: null,
+        isPrivate: true,
+        topics: [],
         creatorId: 'owner-1',
         createdAt: now,
         updatedAt: now,
