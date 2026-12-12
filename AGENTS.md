@@ -3,6 +3,7 @@
 ## 1. Commit & Deployment Safety Protocol
 - **NEVER** run `git commit`, `git push`, or trigger deployments autonomously.
 - **ONLY** commit when the user explicitly requests it (e.g. *"commit this"*, *"make a commit"*), or after explicitly asking for permission and getting user approval.
+- **ALWAYS** run pre-commit quality checks (`lint`, `check-types`, `test`, and `format`/`build` where applicable) before running `git commit`; never commit with failing checks.
 - **NEVER** deploy services or run production database migrations without explicit confirmation.
 - **GitHub Actions Deployment Options**:
   - **Default**: On push to `main`, tests run and Docker images are built and pushed to Docker Hub (`anuj304/openspace:<service>`), but **EC2 deployment is skipped**.

@@ -22,8 +22,25 @@ description: Strict safety rule requiring explicit user confirmation before comm
      - The proposed commit message following Conventional Commits format.
    - If unsure whether the user wants changes committed, **ask first**.
 
-3. **Branch Protection & Pushes**:
+3. **Mandatory Pre-Commit Quality Gate**:
+   - **Always** run code quality and verification commands **before** creating any `git commit`:
+     - Linting (`pnpm lint` or `pnpm --filter <pkg> lint`)
+     - Type checking (`pnpm check-types` or `pnpm --filter <pkg> check-types`)
+     - Automated tests (`pnpm test`)
+     - Formatting (`pnpm format` or Prettier check) and builds (`pnpm build` or affected package builds) when relevant
+   - Do **not** commit if linting, type checking, or tests fail.
+
+4. **Branch Protection & Pushes**:
    - Never run force-pushes (`git push --force`) under any circumstance without explicit user confirmation.
+
+5. **Skill & Architecture Doc Sync**:
+   - When a commit changes service boundaries, ports, or core workflows (e.g., merging services or retiring workers), update the affected `.agents/skills/*/SKILL.md` files in the same or follow-up commit so agent instructions stay accurate.
+
+6. **Commit Message Deployment Flags**:
+   - **Default (`main` push)**: Runs tests and builds/pushes Docker images (`anuj304/openspace:<service>`), skipping EC2 deploy.
+   - **Deploy to EC2**: Include `[deploy]` or `[deploy-ec2]` (only when explicitly requested by the user).
+   - **Skip Docker Build & Push**: Include `[skip deploy]`, `[skip-deploy]`, `[no deploy]`, or `[skip cd]`.
+   - **Skip Entire CI/CD**: Include `[skip ci]` or `[ci skip]`.
 
 ---
 
