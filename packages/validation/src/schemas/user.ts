@@ -121,18 +121,22 @@ export const hydrateUserSchema = z.object({});
 export type HydrateUserRequest = z.infer<typeof hydrateUserSchema>;
 
 export const issueTicketSchema = z.object({
-  body: z.object({
-    id: uuidSchema('user id must be a valid UUID'),
-    username: z
-      .string({ message: 'username must be a string' })
-      .trim()
-      .min(1, { message: 'username is required' })
-      .max(50, { message: 'username must be at most 50 characters' }),
-    email: z
-      .string()
-      .email({ message: 'email must be valid' })
-      .transform((value) => value.toLowerCase()),
-  }),
+  body: z
+    .object({
+      id: uuidSchema('user id must be a valid UUID').optional(),
+      username: z
+        .string({ message: 'username must be a string' })
+        .trim()
+        .min(1, { message: 'username is required' })
+        .max(50, { message: 'username must be at most 50 characters' })
+        .optional(),
+      email: z
+        .string()
+        .email({ message: 'email must be valid' })
+        .transform((value) => value.toLowerCase())
+        .optional(),
+    })
+    .optional(),
 });
 
 export type IssueTicketRequest = z.infer<typeof issueTicketSchema>;
@@ -154,3 +158,7 @@ export const userResponseSchema = userBaseSchema.extend({
 });
 
 export type UserRecord = z.infer<typeof userResponseSchema>;
+
+export const publicUserResponseSchema = userResponseSchema.omit({ email: true });
+
+export type PublicUserRecord = z.infer<typeof publicUserResponseSchema>;

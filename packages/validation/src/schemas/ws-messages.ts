@@ -36,10 +36,18 @@ export const messageDeletedPayloadSchema = z.object({
   roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
 });
 
+export const messageUpdatedPayloadSchema = chatMessagePayloadSchema.extend({
+  updatedAt: z.string().datetime({ message: 'Updated at must be a valid ISO datetime' }).optional(),
+});
+
 export const wsMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('chat_message'),
     payload: chatMessagePayloadSchema,
+  }),
+  z.object({
+    type: z.literal('message_updated'),
+    payload: messageUpdatedPayloadSchema,
   }),
   z.object({
     type: z.literal('message_deleted'),
@@ -72,6 +80,7 @@ export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 export type RoomMemberRemovedPayload = z.infer<typeof roomMemberRemovedPayloadSchema>;
 export type RoomDeletedPayload = z.infer<typeof roomDeletedPayloadSchema>;
 export type MessageDeletedPayload = z.infer<typeof messageDeletedPayloadSchema>;
+export type MessageUpdatedPayload = z.infer<typeof messageUpdatedPayloadSchema>;
 export type RoomMemberRemovedPayloadAndReceivers = z.infer<
   typeof roomMemberRemovedPayloadAndReceiversSchema
 >;

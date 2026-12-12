@@ -64,7 +64,7 @@ export const getRoomMessages = async (req: Request, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: error instanceof Error ? error.message : 'Get room messages failed',
+      error: 'Internal Server Error',
     });
   }
 };

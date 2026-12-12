@@ -8,10 +8,17 @@ const { mockSubscriber, mockRedis, mockPrisma } = vi.hoisted(() => ({
   },
   mockRedis: {
     smembers: vi.fn().mockResolvedValue([]),
+    sismember: vi.fn().mockResolvedValue(0),
+    sadd: vi.fn().mockResolvedValue(1),
+    expire: vi.fn().mockResolvedValue(1),
   },
   mockPrisma: {
     chatRoomMember: {
       findMany: vi.fn().mockResolvedValue([]),
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
+    chatRoom: {
+      findUnique: vi.fn().mockResolvedValue(null),
     },
   },
 }));
@@ -148,5 +155,27 @@ describe('WebSocket Service - SubscriptionManager', () => {
     expect(sentData2.payload.text).toBe('Hello room 100');
 
     expect(socket3.send).not.toHaveBeenCalled();
+  });
+
+  it('authorizes joinRoom when user is in Redis cache or DB, and rejects non-members', async () => {
+    const socket = createMockSocket('session-1', VALID_USER_ID_1, 'alice');
+
+    // Non-member: Redis miss + DB miss -> rejected without subscribing
+    mockRedis.sismember.mockResolvedValueOnce(0);
+    mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
+    mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(null);
+
+    const denied = await manager.authorizeAndJoinRoom(socket, VALID_ROOM_ID);
+    expect(denied).toBe(false);
+    expect(mockSubscriber.subscribe).not.toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`);
+
+    // DB hit -> heals Redis cache and joins room
+    mockRedis.sismember.mockResolvedValueOnce(0);
+    mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce({ id: 'member-1' });
+
+    const allowedFromDb = await manager.authorizeAndJoinRoom(socket, VALID_ROOM_ID);
+    expect(allowedFromDb).toBe(true);
+    expect(mockRedis.sadd).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}:members`, VALID_USER_ID_1);
+    expect(mockSubscriber.subscribe).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`);
   });
 });

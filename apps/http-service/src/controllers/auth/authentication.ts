@@ -168,26 +168,14 @@ function getStateRedisKey(state: string) {
 export async function loadStoredTransaction<T extends { state: string }>(
   redisKey: string,
   state: string,
-  cookieTx?: string,
 ): Promise<T | null> {
-  // 1. Try from cookie first
-  if (cookieTx) {
-    try {
-      const parsed = JSON.parse(cookieTx) as T;
-      if (parsed?.state === state) {
-        return parsed;
-      }
-    } catch {
-      // ignore JSON parse error, fall back to redis
-    }
-  }
-
-  // 2. Fall back to Redis
-  const rawState = await redis.get(redisKey);
+  // Consume transaction atomically from Redis (never trust client cookie alone)
+  const rawState = await redis.getdel(redisKey);
   if (!rawState) return null;
 
   try {
-    return JSON.parse(rawState) as T;
+    const parsed = JSON.parse(rawState) as T;
+    return parsed?.state === state ? parsed : null;
   } catch {
     return null;
   }
@@ -239,17 +227,14 @@ export const oauthCallBack = async (req: Request, res: Response) => {
     return res.redirect(buildWebAuthUrl(fallbackMode, 'Missing state parameter'));
   }
 
-  const cookieTx = typeof req.cookies?.[PRAMAAN_TX_COOKIE_NAME] === 'string' ? req.cookies[PRAMAAN_TX_COOKIE_NAME] : undefined;
   const oauthState = await loadStoredTransaction<StoredOAuthTransaction>(
     getStateRedisKey(state),
     state,
-    cookieTx,
   );
   const mode = oauthState?.mode ?? fallbackMode;
 
-  // Clear temporary transaction states
+  // Clear temporary cookie
   res.clearCookie(PRAMAAN_TX_COOKIE_NAME, getClearAuthCookieOptions());
-  await redis.del(getStateRedisKey(state));
 
   if (providerError) {
     return res.redirect(buildWebAuthUrl(mode, providerErrorDescription ?? providerError));
@@ -277,13 +262,13 @@ export const oauthCallBack = async (req: Request, res: Response) => {
 
     let providerProfile: ProviderProfile = {};
 
+    if (!tokens.idToken && !tokens.accessToken) {
+      throw new Error('Pramaan callback returned neither idToken nor accessToken');
+    }
+
     if (tokens.idToken) {
-      try {
-        const idClaims = await auth.verifyIdToken(tokens.idToken, oauthState.nonce);
-        providerProfile = { ...idClaims };
-      } catch (idErr) {
-        logger.warn({ err: idErr }, 'Could not verify ID token with local JWKS, relying on SDK validated tokens');
-      }
+      const idClaims = await auth.verifyIdToken(tokens.idToken, oauthState.nonce);
+      providerProfile = { ...idClaims };
     }
 
     // 5. Retrieve complete user info claims if access token is present

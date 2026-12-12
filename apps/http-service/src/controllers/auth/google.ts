@@ -104,19 +104,13 @@ export const googleCallBack = async (req: Request, res: Response) => {
     return res.redirect(buildWebAuthUrl(fallbackMode, 'Missing state parameter'));
   }
 
-  const cookieTx =
-    typeof req.cookies?.[GOOGLE_TX_COOKIE_NAME] === 'string'
-      ? req.cookies[GOOGLE_TX_COOKIE_NAME]
-      : undefined;
   const oauthState = await loadStoredTransaction<StoredGoogleTransaction>(
     getGoogleStateRedisKey(state),
     state,
-    cookieTx,
   );
   const mode = oauthState?.mode ?? fallbackMode;
 
   res.clearCookie(GOOGLE_TX_COOKIE_NAME, getClearAuthCookieOptions());
-  await redis.del(getGoogleStateRedisKey(state));
 
   if (providerError) {
     return res.redirect(buildWebAuthUrl(mode, providerErrorDescription ?? providerError));

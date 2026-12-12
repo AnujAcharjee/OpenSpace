@@ -20,16 +20,25 @@ type PublishMessagePayload = PublishMessageBody & {
 };
 
 export const publishMessage = async (req: Request, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+      error: 'Authenticated user is required',
+    });
+  }
+
   const message = req.body as PublishMessageBody;
 
   const chatMessagePayload: PublishMessagePayload = {
     ...message,
+    sender: userId,
     id: uuidv4(),
     createdAt: new Date().toISOString(),
   };
 
   try {
-    const isRoomMember = await isUserInRoom(chatMessagePayload.roomId, chatMessagePayload.sender);
+    const isRoomMember = await isUserInRoom(chatMessagePayload.roomId, userId);
 
     if (!isRoomMember) {
       return res.status(403).json({

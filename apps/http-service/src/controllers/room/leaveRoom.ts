@@ -9,7 +9,7 @@ import { AppError } from '../../utils/appError.js';
 
 export const leaveRoom = async (req: Request, res: Response) => {
   const { id: roomId } = req.params as LeaveRoomInput['params'];
-  const userId = req.user?.id ?? (req.body as LeaveRoomInput['body'])?.userId;
+  const userId = req.user?.id;
 
   if (!userId) {
     throw new AppError('Authenticated user is required', 401);

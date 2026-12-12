@@ -3,6 +3,7 @@ import { prisma } from '@repo/db';
 import {
   chatMessagePayloadSchema,
   messageDeletedPayloadSchema,
+  messageUpdatedPayloadSchema,
   roomMemberRemovedPayloadSchema,
   notificationPayloadSchema,
   roomJoinedPayloadSchema,
@@ -10,7 +11,7 @@ import {
   roomDeletedPayloadSchema,
   type WsMessage,
 } from '@repo/validation';
-import { redisSub } from './redis.js';
+import { redis, redisSub } from './redis.js';
 import { logger } from './logger.js';
 import type { AppWebSocket } from './types/wss.js';
 
@@ -65,6 +66,14 @@ export class SubscriptionManager {
         if (payload.success) {
           wsMessage = {
             type: 'chat_message',
+            payload: payload.data,
+          };
+        }
+      } else if (raw.type === 'message_updated') {
+        const payload = messageUpdatedPayloadSchema.safeParse(raw.payload ?? raw);
+        if (payload.success) {
+          wsMessage = {
+            type: 'message_updated',
             payload: payload.data,
           };
         }
@@ -240,6 +249,72 @@ export class SubscriptionManager {
     } catch (dbError) {
       logger.error({ dbError, userId }, 'Failed to load initial room memberships for client');
     }
+  }
+
+  public async isRoomMember(roomId: string, userId: string): Promise<boolean> {
+    if (!roomId || !userId) {
+      return false;
+    }
+
+    const cacheKey = `room:${roomId}:members`;
+
+    try {
+      const isCachedMember = await redis.sismember(cacheKey, userId);
+      if (isCachedMember === 1) {
+        return true;
+      }
+    } catch (err) {
+      logger.warn({ err, roomId, userId }, 'Redis membership cache lookup failed, falling back to DB');
+    }
+
+    const member = await prisma.chatRoomMember.findUnique({
+      where: {
+        roomId_userId: { roomId, userId },
+      },
+      select: { id: true },
+    });
+
+    if (member) {
+      try {
+        await redis.sadd(cacheKey, userId);
+        await redis.expire(cacheKey, 86400);
+      } catch (err) {
+        logger.warn({ err, roomId, userId }, 'Failed to hydrate Redis membership cache');
+      }
+      return true;
+    }
+
+    const room = await prisma.chatRoom.findUnique({
+      where: { id: roomId },
+      select: { creatorId: true },
+    });
+
+    if (room?.creatorId === userId) {
+      try {
+        await redis.sadd(cacheKey, userId);
+        await redis.expire(cacheKey, 86400);
+      } catch (err) {
+        logger.warn({ err, roomId, userId }, 'Failed to hydrate Redis creator membership cache');
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  public async authorizeAndJoinRoom(ws: AppWebSocket, roomId: string): Promise<boolean> {
+    const userId = ws.user?.id;
+    if (!userId) {
+      return false;
+    }
+
+    const isMember = await this.isRoomMember(roomId, userId);
+    if (!isMember) {
+      return false;
+    }
+
+    await this.joinRoom(ws, roomId);
+    return true;
   }
 
   public async joinRoom(ws: AppWebSocket, roomId: string): Promise<void> {

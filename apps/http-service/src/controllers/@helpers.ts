@@ -3,12 +3,25 @@ import {
   type ChatRoom,
   type ChatRoomMember,
 } from '@repo/db';
-import type { RoomMemberRecord, RoomRecord, UserRecord } from '@repo/validation';
+import type { PublicUserRecord, RoomMemberRecord, RoomRecord, UserRecord } from '@repo/validation';
 
 export function toUserRecord(user: User): UserRecord {
   return {
     id: user.id,
     email: user.email,
+    username: user.username,
+    name: user.name ?? null,
+    bio: user.bio ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    lastLogin: user.lastLogin?.toISOString() ?? null,
+    createdAt: user.createdAt?.toISOString() ?? new Date(0).toISOString(),
+    updatedAt: user.updatedAt?.toISOString() ?? new Date(0).toISOString(),
+  };
+}
+
+export function toPublicUserRecord(user: User): PublicUserRecord {
+  return {
+    id: user.id,
     username: user.username,
     name: user.name ?? null,
     bio: user.bio ?? null,

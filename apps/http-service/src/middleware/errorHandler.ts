@@ -7,8 +7,8 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   void _next;
   logger.error({ error }, 'Unhandled error occurred');
 
-  const message = error instanceof Error ? error.message : 'Internal Server Error';
   const statusCode = error instanceof AppError ? error.statusCode : 500;
+  const message = error instanceof AppError ? error.message : 'Internal Server Error';
 
   res.status(statusCode).json({ success: false, error: message });
 };

@@ -214,6 +214,7 @@ describe('Chat Service - Membership & Message Visibility', () => {
       mockPrisma.chatRoomMember.findUnique.mockResolvedValueOnce(null);
 
       const req = {
+        user: { id: 'non-member-user' },
         body: {
           roomId: 'room-1',
           sender: 'non-member-user',
@@ -233,6 +234,7 @@ describe('Chat Service - Membership & Message Visibility', () => {
       mockRedis.sismember.mockResolvedValueOnce(1);
 
       const req = {
+        user: { id: 'user-1' },
         body: {
           roomId: 'room-1',
           sender: 'user-1',

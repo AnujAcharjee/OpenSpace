@@ -5,6 +5,8 @@ import {
   createDirectRoomSchema,
   createGroupRoomSchema,
   createMessageSchema,
+  issueTicketSchema,
+  publicUserResponseSchema,
   wsMessageSchema,
 } from '../index.js';
 
@@ -150,6 +152,43 @@ describe('Validation Schemas', () => {
         },
       });
       expect(result.success).toBe(true);
+    });
+
+    it('should validate message_updated payload', () => {
+      const result = wsMessageSchema.safeParse({
+        type: 'message_updated',
+        payload: {
+          id: VALID_UUID_1,
+          sender: 'user-1',
+          roomId: VALID_UUID_2,
+          text: 'updated text',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      });
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('issueTicketSchema & publicUserResponseSchema', () => {
+    it('allows empty body for issueTicketSchema', () => {
+      expect(issueTicketSchema.safeParse({}).success).toBe(true);
+      expect(issueTicketSchema.safeParse({ body: {} }).success).toBe(true);
+    });
+
+    it('omits email from publicUserResponseSchema', () => {
+      const parsed = publicUserResponseSchema.parse({
+        id: VALID_UUID_1,
+        email: 'secret@example.com',
+        username: 'alice',
+        name: 'Alice',
+        bio: null,
+        avatarUrl: null,
+        lastLogin: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      expect('email' in parsed).toBe(false);
     });
   });
 });

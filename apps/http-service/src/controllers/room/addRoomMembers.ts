@@ -7,6 +7,11 @@ import { toRoomRecord } from '../@helpers.js';
 import { AppError } from '../../utils/appError.js';
 
 export const addRoomMembers = async (req: Request, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) {
+    throw new AppError('Authenticated user is required', 401);
+  }
+
   const { id: roomId } = req.params as AddRoomMembersInput['params'];
   const { usernames } = req.body as AddRoomMembersInput['body'];
 
@@ -16,10 +21,27 @@ export const addRoomMembers = async (req: Request, res: Response) => {
 
   const room = await prisma.chatRoom.findUnique({
     where: { id: roomId },
+    include: {
+      members: true,
+    },
   });
 
   if (!room) {
     throw new AppError('Room not found', 404);
+  }
+
+  if (room.type === 'DIRECT') {
+    throw new AppError('Cannot add members to a direct conversation', 400);
+  }
+
+  const actorMember = room.members.find((member) => member.userId === userId);
+  const canManageMembers =
+    room.creatorId === userId ||
+    actorMember?.role === RoomMemberRole.OWNER ||
+    actorMember?.role === RoomMemberRole.ADMIN;
+
+  if (!canManageMembers) {
+    throw new AppError('Only channel admins or the super admin can add members', 403);
   }
 
   const users = await prisma.user.findMany({

@@ -71,8 +71,11 @@ describe('http-service room actions', () => {
   });
 
   describe('leaveRoom', () => {
-    it('throws 401 when userId is missing', async () => {
-      const req = { params: { id: 'room-1' }, body: {} } as unknown as Request;
+    it('throws 401 when req.user is missing even if req.body.userId is supplied', async () => {
+      const req = {
+        params: { id: 'room-1' },
+        body: { userId: 'victim-user' },
+      } as unknown as Request;
       const res = createMockRes();
       await expect(leaveRoom(req, res)).rejects.toMatchObject({ statusCode: 401 });
     });

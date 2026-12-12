@@ -8,6 +8,13 @@ export const deleteMessage = async (req: Request, res: Response) => {
   const { id } = req.params as DeleteMessageInput['params'];
   const userId = req.user?.id;
 
+  if (!userId) {
+    return res.status(401).json({
+      success: false,
+      error: 'Authenticated user is required',
+    });
+  }
+
   try {
     const existing = await prisma.chatMessage.findUnique({
       where: { id },
@@ -26,7 +33,7 @@ export const deleteMessage = async (req: Request, res: Response) => {
       });
     }
 
-    if (userId && existing.userId !== userId) {
+    if (existing.userId !== userId) {
       const member = await prisma.chatRoomMember.findFirst({
         where: {
           roomId: existing.roomId,
@@ -80,7 +87,7 @@ export const deleteMessage = async (req: Request, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      error: error instanceof Error ? error.message : 'Delete message failed',
+      error: 'Internal Server Error',
     });
   }
 };

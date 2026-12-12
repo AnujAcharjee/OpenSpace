@@ -11,6 +11,7 @@ const {
   mockRedisDel,
   mockRegisterClient,
   mockUnregisterClient,
+  mockAuthorizeAndJoinRoom,
   mockJoinRoom,
   mockLeaveRoom,
   capturedOptions,
@@ -24,6 +25,7 @@ const {
   mockRedisDel: vi.fn(),
   mockRegisterClient: vi.fn(),
   mockUnregisterClient: vi.fn(),
+  mockAuthorizeAndJoinRoom: vi.fn(),
   mockJoinRoom: vi.fn(),
   mockLeaveRoom: vi.fn(),
   capturedOptions: { value: null as null | { verifyClient: Function } },
@@ -68,6 +70,7 @@ vi.mock('../subscriptionManager.js', () => ({
   subscriptionManager: {
     registerClient: mockRegisterClient,
     unregisterClient: mockUnregisterClient,
+    authorizeAndJoinRoom: mockAuthorizeAndJoinRoom,
     joinRoom: mockJoinRoom,
     leaveRoom: mockLeaveRoom,
   },
@@ -120,11 +123,17 @@ describe('ws-service startWebSocketServer', () => {
     const wss = await startWebSocketServer();
     const socket = new EventEmitter() as EventEmitter & {
       isAlive: boolean;
+      readyState: number;
       sessionId: string;
       user: { id: string; username: string };
+      send: ReturnType<typeof vi.fn>;
       close: ReturnType<typeof vi.fn>;
     };
+    socket.readyState = 1;
+    socket.send = vi.fn();
     socket.close = vi.fn();
+
+    mockAuthorizeAndJoinRoom.mockResolvedValueOnce(true);
 
     const authedReq = {
       sessionId: 'sess-1',
@@ -140,9 +149,18 @@ describe('ws-service startWebSocketServer', () => {
       expect.stringContaining('"uid":"u1"'),
     );
 
-    // Emit join_room and leave_room messages
+    // Emit authorized join_room and leave_room messages
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'join_room', roomId: 'r1' })));
-    await vi.waitFor(() => expect(mockJoinRoom).toHaveBeenCalledWith(socket, 'r1'));
+    await vi.waitFor(() => expect(mockAuthorizeAndJoinRoom).toHaveBeenCalledWith(socket, 'r1'));
+
+    // Emit unauthorized join_room -> rejects with FORBIDDEN error frame
+    mockAuthorizeAndJoinRoom.mockResolvedValueOnce(false);
+    socket.emit('message', Buffer.from(JSON.stringify({ type: 'join_room', roomId: 'r-secret' })));
+    await vi.waitFor(() =>
+      expect(socket.send).toHaveBeenCalledWith(
+        expect.stringContaining('"code":"FORBIDDEN"'),
+      ),
+    );
 
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'leave_room', roomId: 'r1' })));
     await vi.waitFor(() => expect(mockLeaveRoom).toHaveBeenCalledWith(socket, 'r1'));
