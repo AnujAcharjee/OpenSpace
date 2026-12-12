@@ -117,6 +117,7 @@ function NewChatDialog({ open, onOpenChange, currentUserId }: NewChatDialogProps
   // Reset dialog on open/close
   useEffect(() => {
     if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the dialog when its parent closes it.
       setUserQuery("")
       setUserResults([])
       setGroupName("")
@@ -130,6 +131,7 @@ function NewChatDialog({ open, onOpenChange, currentUserId }: NewChatDialogProps
   useEffect(() => {
     const q = userQuery.trim().replace(/^@+/, "")
     if (!q) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear the results when the normalized search changes to empty.
       setUserResults([])
       setIsSearchingUsers(false)
       return
@@ -308,7 +310,7 @@ function NewChatDialog({ open, onOpenChange, currentUserId }: NewChatDialogProps
                   </div>
                 ) : userQuery && userResults.length === 0 ? (
                   <div className="text-center py-8 text-xs text-ink-muted">
-                    No users found matching "{userQuery}"
+                    No users found matching &quot;{userQuery}&quot;
                   </div>
                 ) : !userQuery ? (
                   <div className="text-center py-6 text-xs text-ink-muted">
@@ -673,7 +675,7 @@ export default function ChannelsSection() {
               const lastMsg = room.lastMessage
               const lastMsgTime = formatRelativeTime(lastMsg?.createdAt || room.createdAt)
               const lastMsgPreview = lastMsg
-                ? (lastMsg as any).isDeleted
+                ? ("isDeleted" in lastMsg && lastMsg.isDeleted === true)
                   ? "Message deleted"
                   : lastMsg.text || (lastMsg.attachments?.length ? "Attachment" : "...")
                 : "No messages yet"

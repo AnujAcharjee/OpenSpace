@@ -1,6 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 
+type MockUpgradeRequest = {
+  url: string;
+  headers: Record<string, string | undefined>;
+  user?: unknown;
+  sessionId?: string;
+};
+
+type VerifyClient = (
+  info: { req: MockUpgradeRequest },
+  callback: (accepted: boolean, statusCode?: number, message?: string) => void,
+) => void;
+
 const {
   mockRedisGetdel,
   mockRedisHset,
@@ -36,14 +48,14 @@ const {
   mockPublishPresence: vi.fn().mockResolvedValue(undefined),
   mockJoinRoom: vi.fn(),
   mockLeaveRoom: vi.fn(),
-  capturedOptions: { value: null as null | { verifyClient: Function } },
+  capturedOptions: { value: null as null | { verifyClient: VerifyClient } },
 }));
 
 vi.mock('ws', async () => {
   const { EventEmitter: NodeEventEmitter } = await import('events');
   class MockWebSocketServer extends NodeEventEmitter {
     clients = new Set();
-    constructor(options: { verifyClient: Function }) {
+    constructor(options: { verifyClient: VerifyClient }) {
       super();
       capturedOptions.value = options;
     }
@@ -150,7 +162,7 @@ describe('ws-service startWebSocketServer', () => {
     // Valid secret + valid ticket
     const user = { id: 'u1', username: 'alice', email: 'a@b.com' };
     mockRedisGetdel.mockResolvedValueOnce(JSON.stringify(user));
-    const reqObj: Record<string, unknown> = {
+    const reqObj: MockUpgradeRequest = {
       url: '/ws?ticket=good-ticket',
       headers: { 'x-gateway-secret': 'test-gateway-secret' },
     };

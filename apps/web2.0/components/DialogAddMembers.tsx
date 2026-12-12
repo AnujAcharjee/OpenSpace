@@ -45,6 +45,7 @@ export function DialogAddMembers({
 
   useEffect(() => {
     if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear the form when the parent closes the dialog.
       setQuery("")
       setSelectedUsernames([])
       setSearchResults([])
@@ -54,6 +55,7 @@ export function DialogAddMembers({
   useEffect(() => {
     const trimmed = query.trim().replace(/^@+/, "")
     if (!trimmed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear the results when the normalized search changes to empty.
       setSearchResults([])
       setIsSearching(false)
       return

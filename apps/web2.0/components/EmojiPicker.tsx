@@ -249,15 +249,19 @@ export function EmojiPicker({
     }
   }, [isOpen, onClose])
 
-  // Reset query and focus search when opening
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen)
     if (isOpen) {
       setSearchQuery("")
       setHoveredEmoji(null)
-      setTimeout(() => {
-        searchInputRef.current?.focus()
-      }, 50)
     }
+  }
+
+  useEffect(() => {
+    if (!isOpen) return
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 50)
+    return () => clearTimeout(timer)
   }, [isOpen])
 
   // Filter emojis based on query

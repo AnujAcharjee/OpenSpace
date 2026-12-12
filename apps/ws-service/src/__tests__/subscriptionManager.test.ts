@@ -90,14 +90,14 @@ describe('WebSocket Service - SubscriptionManager', () => {
     expect(mockSubscriber.subscribe).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`);
 
     const callCountAfterFirst = mockSubscriber.subscribe.mock.calls.filter(
-      (call: any[]) => call[0] === `room:${VALID_ROOM_ID}`,
+      ([channel]) => channel === `room:${VALID_ROOM_ID}`,
     ).length;
     expect(callCountAfterFirst).toBe(1);
 
     await manager.joinRoom(socket2, VALID_ROOM_ID);
 
     const callCountAfterSecond = mockSubscriber.subscribe.mock.calls.filter(
-      (call: any[]) => call[0] === `room:${VALID_ROOM_ID}`,
+      ([channel]) => channel === `room:${VALID_ROOM_ID}`,
     ).length;
     expect(callCountAfterSecond).toBe(1);
   });
@@ -149,12 +149,12 @@ describe('WebSocket Service - SubscriptionManager', () => {
     await vi.waitFor(() => expect(socket2.send).toHaveBeenCalled());
 
     expect(socket1.send).toHaveBeenCalled();
-    const sentData1 = JSON.parse((socket1.send as any).mock.calls[0][0]);
+    const sentData1 = JSON.parse(vi.mocked(socket1.send).mock.calls[0]![0].toString());
     expect(sentData1.type).toBe('chat_message');
     expect(sentData1.payload.text).toBe('Hello room 100');
 
     expect(socket2.send).toHaveBeenCalled();
-    const sentData2 = JSON.parse((socket2.send as any).mock.calls[0][0]);
+    const sentData2 = JSON.parse(vi.mocked(socket2.send).mock.calls[0]![0].toString());
     expect(sentData2.type).toBe('chat_message');
     expect(sentData2.payload.text).toBe('Hello room 100');
 

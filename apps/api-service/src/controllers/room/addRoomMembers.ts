@@ -64,7 +64,7 @@ export const addRoomMembers = async (req: Request, res: Response) => {
     try {
       await redis.sadd(`room:${roomId}:members`, ...users.map((u) => u.id));
       await redis.expire(`room:${roomId}:members`, 86400);
-    } catch (err) {
+    } catch {
       // Non-blocking cache update
     }
   }
@@ -169,7 +169,7 @@ export const addRoomMembers = async (req: Request, res: Response) => {
         }),
       );
     }
-  } catch (err) {
+  } catch {
     // Non-blocking notification dispatch
   }
 

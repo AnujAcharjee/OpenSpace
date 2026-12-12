@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
 import { IconMoon, IconSun } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
@@ -10,13 +10,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
+const subscribeToHydration = () => () => {}
+
 function ThemeToggleButton({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const mounted = useSyncExternalStore(subscribeToHydration, () => true, () => false)
 
   const isDark = mounted ? resolvedTheme === "dark" : false
 

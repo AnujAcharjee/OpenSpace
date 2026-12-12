@@ -12,7 +12,7 @@ const { mockRedis, mockPrisma } = vi.hoisted(() => ({
     set: vi.fn(),
   },
   mockPrisma: {
-    $transaction: vi.fn().mockImplementation(async (promises: any[]) => {
+    $transaction: vi.fn().mockImplementation(async (promises: PromiseLike<unknown>[]) => {
       return Promise.all(promises);
     }),
     chatRoom: {

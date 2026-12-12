@@ -14,22 +14,10 @@ export interface ChatAttachment {
 }
 
 export function getCloudinaryConfig() {
-  const cloudinaryUrl = webEnv.NEXT_PUBLIC_CLOUDINARY_URL;
-  let cloudName = webEnv.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = webEnv.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-
-  if (cloudinaryUrl) {
-    const parts = cloudinaryUrl.split('@');
-    if (parts.length > 1) {
-      cloudName = parts[parts.length - 1].trim();
-    }
-  }
-
-  if (!cloudName) {
-    throw new Error('[web2.0/cloudinary] Unable to determine Cloudinary cloudName from environment');
-  }
-
-  return { cloudName, uploadPreset };
+  return {
+    cloudName: webEnv.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
+    uploadPreset: webEnv.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET,
+  };
 }
 
 /**
@@ -40,7 +28,7 @@ export async function uploadToCloudinary(blob: Blob): Promise<string> {
   const { cloudName, uploadPreset } = getCloudinaryConfig();
 
   const formData = new FormData();
-  
+
   let extension = 'jpg';
   if (blob.type === 'image/avif') extension = 'avif';
   else if (blob.type === 'image/webp') extension = 'webp';
@@ -49,23 +37,20 @@ export async function uploadToCloudinary(blob: Blob): Promise<string> {
   formData.append('upload_preset', uploadPreset);
 
   try {
-    const response = await axios.post(
-      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-      formData
-    );
+    const response = await axios.post(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, formData);
 
     if (!response.data || !response.data.secure_url) {
       throw new Error('Failed to parse a valid URL from Cloudinary upload response');
     }
 
     return response.data.secure_url;
-  } catch (error: any) {
+  } catch (error) {
     console.error('Cloudinary upload error:', error);
     if (axios.isAxiosError(error) && error.response?.data) {
       const apiError = error.response.data.error?.message || JSON.stringify(error.response.data);
       throw new Error(`Cloudinary API Error: ${apiError}`);
     }
-    throw new Error(error.message || 'Failed to upload image to Cloudinary');
+    throw new Error((error instanceof Error && error.message) || 'Failed to upload image to Cloudinary');
   }
 }
 
@@ -75,7 +60,7 @@ export async function uploadToCloudinary(blob: Blob): Promise<string> {
  */
 export async function uploadChatAttachment(
   file: File,
-  onProgress?: (progressPercent: number) => void
+  onProgress?: (progressPercent: number) => void,
 ): Promise<ChatAttachment> {
   const { cloudName, uploadPreset } = getCloudinaryConfig();
 
@@ -87,29 +72,24 @@ export async function uploadChatAttachment(
   const isImage = file.type.startsWith('image/');
 
   try {
-    const response = await axios.post(
-      `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
-      formData,
-      {
-        onUploadProgress: (progressEvent) => {
-          if (progressEvent.total && onProgress) {
-            const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            onProgress(percent);
-          }
-        },
-      }
-    );
+    const response = await axios.post(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, formData, {
+      onUploadProgress: (progressEvent) => {
+        if (progressEvent.total && onProgress) {
+          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          onProgress(percent);
+        }
+      },
+    });
 
     const data = response.data;
     if (!data || !data.secure_url) {
       throw new Error('Cloudinary response did not contain a valid secure URL');
     }
 
-    const attachmentType: 'IMAGE' | 'PDF' | 'FILE' = isImage
-      ? 'IMAGE'
-      : isPdf
-        ? 'PDF'
-        : 'FILE';
+    const attachmentType: 'IMAGE' | 'PDF' | 'FILE' =
+      isImage ? 'IMAGE'
+      : isPdf ? 'PDF'
+      : 'FILE';
 
     return {
       id: data.public_id || crypto.randomUUID(),
@@ -122,12 +102,12 @@ export async function uploadChatAttachment(
       height: data.height,
       format: data.format,
     };
-  } catch (error: any) {
+  } catch (error) {
     console.error('Cloudinary chat attachment upload error:', error);
     if (axios.isAxiosError(error) && error.response?.data) {
       const apiError = error.response.data.error?.message || JSON.stringify(error.response.data);
       throw new Error(`Upload failed: ${apiError}`);
     }
-    throw new Error(error.message || 'Failed to upload attachment');
+    throw new Error((error instanceof Error && error.message) || 'Failed to upload attachment');
   }
 }

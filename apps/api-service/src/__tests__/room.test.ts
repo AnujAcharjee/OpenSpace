@@ -82,8 +82,6 @@ vi.mock('../../utils/logger.js', () => ({
 import { searchRooms } from '../controllers/room/searchRooms.js';
 import { createDirectRoom } from '../controllers/room/createDirectRoom.js';
 import { createGroupRoom } from '../controllers/room/createGroupRoom.js';
-import { createRoom } from '../controllers/room/createRoom.js';
-import { leaveRoom } from '../controllers/room/leaveRoom.js';
 
 describe('HTTP Service - Room Management (1-to-1 and Groups)', () => {
   beforeEach(() => {

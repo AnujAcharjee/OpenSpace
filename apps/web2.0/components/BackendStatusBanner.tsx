@@ -97,6 +97,7 @@ export function BackendStatusBanner() {
       }
     )
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Start the initial network health check after the interceptor is installed.
     void checkHealth()
 
     return () => {

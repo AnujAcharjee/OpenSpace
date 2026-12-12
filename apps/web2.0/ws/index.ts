@@ -104,7 +104,7 @@ class Ws {
     }
   }
 
-  send(data: WsMessage | { type: string; [key: string]: any }) {
+  send(data: WsMessage | { type: string; [key: string]: unknown }) {
     if (this.#ws && this.isOpen()) {
       this.#ws.send(JSON.stringify(data))
     }

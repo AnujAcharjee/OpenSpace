@@ -225,7 +225,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
             </div>
 
             <div className="pt-2 text-xs text-ink-muted">
-              Select a conversation from the sidebar or click <span className="font-semibold text-[var(--pencil-teal)]">" + "</span> to start a new chat.
+              Select a conversation from the sidebar or click <span className="font-semibold text-[var(--pencil-teal)]">&quot; + &quot;</span> to start a new chat.
             </div>
           </div>
         </Card>
@@ -1087,6 +1087,7 @@ function DialogEditGroup({ room }: { room: RoomRecord }) {
   const removeRoom = useAppStore((s) => s.removeRoom)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Resync the edit fields when the room changes or the parent reopens the dialog.
     setName(room.name || "")
     setDescription(room.description || "")
     setSelectedFile(null)

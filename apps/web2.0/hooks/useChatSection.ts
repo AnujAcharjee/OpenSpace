@@ -7,6 +7,7 @@ import type {
   EditRoomRequest,
   RoomMemberRecord,
   RoomRecord,
+  UserRecord,
 } from "@repo/validation"
 import type { RoomMessage } from "@/stores/app-store"
 import { toast } from "sonner"
@@ -93,6 +94,7 @@ function useMessages(room: RoomRecord | null, userId: string | undefined) {
 
   useEffect(() => {
     if (!roomId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear the prior room request state when there is no active room.
       setIsLoading(false)
       setLoadError(null)
       return
@@ -162,7 +164,7 @@ function useMessages(room: RoomRecord | null, userId: string | undefined) {
 
 // ─── useReply ───────────────────────────────────────────────────────────────
 
-function useReply(roomMessages: RoomMessage[]) {
+function useReply() {
   const [replyingTo, setReplyingTo] = useState<RoomMessage | null>(null)
 
   const clearReply = useCallback(() => {
@@ -177,9 +179,11 @@ function useReply(roomMessages: RoomMessage[]) {
 function useMembersPanel(roomId: string | null) {
   const [showMembersPanel, setShowMembersPanel] = useState(false)
 
-  useEffect(() => {
+  const [previousRoomId, setPreviousRoomId] = useState(roomId)
+  if (previousRoomId !== roomId) {
+    setPreviousRoomId(roomId)
     setShowMembersPanel(false)
-  }, [roomId])
+  }
 
   const toggleMembersPanel = useCallback(() => {
     setShowMembersPanel((prev) => !prev)
@@ -238,7 +242,7 @@ function useSendMessage(
   userId: string,
   replyingTo: RoomMessage | null,
   clearReply: () => void,
-  user: any
+  user: UserRecord | null
 ) {
   const roomId = room?.id ?? ""
   const { createMessage } = useMessage()
@@ -277,6 +281,9 @@ function useSendMessage(
     setStagedAttachment(null)
     setUploadProgress(0)
   }, [stagedAttachment])
+
+  const username = user?.username
+  const avatarUrl = user?.avatarUrl
 
   const sendMessage = useCallback(
     async (textToSend?: string) => {
@@ -322,8 +329,8 @@ function useSendMessage(
               }
             : undefined,
           createdAt: timestamp,
-          senderUsername: user?.username,
-          senderAvatarUrl: user?.avatarUrl,
+          senderUsername: username,
+          senderAvatarUrl: avatarUrl,
           status: "sending",
         }
 
@@ -351,8 +358,8 @@ function useSendMessage(
           attachments: attachmentsString,
           parentId: replyingTo?.id,
           createdAt: timestamp,
-          senderUsername: user?.username,
-          senderAvatarUrl: user?.avatarUrl,
+          senderUsername: username,
+          senderAvatarUrl: avatarUrl,
           status: "failed",
         })
 
@@ -374,8 +381,8 @@ function useSendMessage(
       stagedAttachment,
       userId,
       replyingTo,
-      user?.username,
-      user?.avatarUrl,
+      username,
+      avatarUrl,
       addMessage,
       updateRoomLastMessage,
       setDraft,
@@ -599,7 +606,7 @@ export function useChatSection(room: RoomRecord | null) {
   )
   const { roomMessages, isLoading, loadError, retryLoadMessages, messagesEndRef } =
     useMessages(room, user?.id)
-  const { replyingTo, setReplyingTo, clearReply } = useReply(roomMessages)
+  const { replyingTo, setReplyingTo, clearReply } = useReply()
   const { showMembersPanel, toggleMembersPanel, closeMembersPanel } =
     useMembersPanel(room?.id ?? null)
 

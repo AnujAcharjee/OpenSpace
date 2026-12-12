@@ -4,7 +4,7 @@ import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { IconSettings, IconCamera, IconPencil, IconArrowLeft, IconLogout } from "@tabler/icons-react"
 import { useTheme } from "next-themes"
-import { editUserBodySchema } from "@repo/validation"
+import { editUserBodySchema, type EditUserRequest } from "@repo/validation"
 import useAppStore from "@/stores/app-store"
 import { useShallow } from "zustand/react/shallow"
 import {
@@ -84,7 +84,7 @@ export function DialogSettings() {
     bio: user.bio || "",
   }
 
-  const profileFields: FieldConfig<any>[] = [
+  const profileFields: FieldConfig<EditUserRequest["body"]>[] = [
     {
       name: "name",
       label: "Full Name",
@@ -105,7 +105,7 @@ export function DialogSettings() {
     },
   ]
 
-  async function handleEditProfile(data: any) {
+  async function handleEditProfile(data: EditUserRequest["body"]) {
     try {
       setIsUploading(true)
       let finalAvatarUrl: string | null = user?.avatarUrl || null
@@ -120,7 +120,7 @@ export function DialogSettings() {
       const cleanUsername = data.username ? String(data.username).trim().replace(/^@+/, "") : ""
       const currentCleanUsername = user?.username ? String(user.username).trim().replace(/^@+/, "") : ""
 
-      const payload: Record<string, any> = {
+      const payload: Omit<EditUserRequest["body"], "name"> & { name: string | null } = {
         name: data.name?.trim() || null,
         bio: data.bio?.trim() || null,
         avatarUrl: finalAvatarUrl,
@@ -142,10 +142,10 @@ export function DialogSettings() {
       setSelectedFile(null)
       setPreviewUrl(null)
       setRemovePhoto(false)
-    } catch (error: any) {
+    } catch (error) {
       const message = axios.isAxiosError(error)
         ? (error.response?.data?.error ?? error.response?.data?.message ?? "Failed to update profile")
-        : (error.message || "Failed to update profile")
+        : ((error instanceof Error && error.message) || "Failed to update profile")
       toast.error(message, toastOptions)
     } finally {
       setIsUploading(false)
