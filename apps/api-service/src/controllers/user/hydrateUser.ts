@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { prisma } from '@repo/db';
-import { toRoomRecord, toUserRecord } from '../@helpers.js';
+import { toChatMessageRecord, toRoomRecord, toUserRecord } from '../@helpers.js';
 import { AppError } from '../../utils/appError.js';
 
 export const hydrateUser = async (req: Request, res: Response) => {
@@ -21,6 +21,11 @@ export const hydrateUser = async (req: Request, res: Response) => {
           chatRoom: {
             include: {
               creator: true,
+              messages: {
+                take: 1,
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                include: { user: true },
+              },
               _count: {
                 select: {
                   members: true,
@@ -49,7 +54,25 @@ export const hydrateUser = async (req: Request, res: Response) => {
   const rooms = user.memberships
     .map((membership) => membership.chatRoom)
     .filter((room): room is NonNullable<typeof room> => Boolean(room))
-    .map(toRoomRecord);
+    .map((room) => {
+      const latest = room.messages?.[0];
+      if (!latest) return { ...toRoomRecord(room), lastMessage: null };
+
+      const message = toChatMessageRecord(latest);
+      return {
+        ...toRoomRecord(room),
+        lastMessage: {
+          id: message.id,
+          roomId: message.roomId,
+          sender: message.userId,
+          senderUsername: message.senderUsername,
+          createdAt: message.createdAt,
+          isDeleted: message.isDeleted,
+          text: message.isDeleted ? undefined : message.text,
+          attachments: message.isDeleted ? undefined : message.attachments,
+        },
+      };
+    });
 
   return res.status(200).json({
     success: true,

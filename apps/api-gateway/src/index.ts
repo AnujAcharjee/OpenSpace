@@ -38,6 +38,11 @@ app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+app.get(
+  '/api/v1/health',
+  createServiceProxy({ urls: apiServiceUrls, targetPath: '/health' }),
+);
+
 app.get('/ready', async (_req, res) => {
   try {
     await redis.ping();

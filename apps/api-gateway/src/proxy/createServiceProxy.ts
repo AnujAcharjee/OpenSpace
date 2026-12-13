@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
-import type { ClientRequest, IncomingMessage } from 'http';
+import type { ClientRequest, IncomingMessage, ServerResponse } from 'http';
+import type { Socket } from 'node:net';
 
 import { env } from '../lib/env.js';
 import { roundRobin } from './roundRobin.js';
@@ -8,13 +9,14 @@ import { logger } from '../lib/logger.js';
 
 type ServiceProxyOptions = {
   urls: string[];
-  pathRewriteBase?: string;
+  targetPath?: string;
   internalSecret?: string;
   ws?: boolean;
 };
 
 export function createServiceProxy({
   urls,
+  targetPath,
   internalSecret,
   ws,
 }: ServiceProxyOptions) {
@@ -24,7 +26,8 @@ export function createServiceProxy({
   return createProxyMiddleware({
     changeOrigin: true,
     ws: Boolean(ws),
-    ...(ws ? {} : { proxyTimeout: 12_000, timeout: 12_000 }),
+    // Give the proxy time to report upstream failures before closing the client socket.
+    ...(ws ? {} : { proxyTimeout: 12_000, timeout: 15_000 }),
 
     router: (req: unknown) => {
       const target = pickTarget();
@@ -36,7 +39,7 @@ export function createServiceProxy({
 
     pathRewrite: (_path: string, req: unknown) => {
       const r = req as Request;
-      return r.originalUrl || r.url || '';
+      return targetPath ?? r.originalUrl ?? r.url;
     },
 
     on: {
@@ -94,7 +97,7 @@ export function createServiceProxy({
         delete proxyRes.headers['access-control-allow-headers'];
       },
 
-      error(err: Error, req: unknown) {
+      error(err: Error, req: IncomingMessage, res: ServerResponse | Socket) {
         const r = req as Request;
         const failedTarget = req && typeof req === 'object' ? selectedTargets.get(req) : undefined;
         if (failedTarget) {
@@ -110,6 +113,22 @@ export function createServiceProxy({
           },
           'Proxy forwarding error',
         );
+
+        if (res.destroyed || res.writableEnded) return;
+        if (!('writeHead' in res) || res.headersSent) {
+          res.destroy();
+          return;
+        }
+
+        res.writeHead(503, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify({
+          success: false,
+          code: 'API_UNAVAILABLE',
+          error: 'OpenSpace is temporarily unavailable. Please try again.',
+        }));
       },
     },
 

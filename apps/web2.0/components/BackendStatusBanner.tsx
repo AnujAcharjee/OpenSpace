@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import axios from "axios"
-import { IconCloudOff, IconRefresh } from "@tabler/icons-react"
-import { apiGatewayUrl, healthApiUrl, usersApiUrl } from "@/constants/apiUrls"
+import { IconCloudOff, IconRefresh, IconX } from "@tabler/icons-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { apiGatewayUrl, healthApiUrl } from "@/constants/apiUrls"
 import { cn } from "@/lib/utils"
 
 type FailureKind = "gateway" | "upstream"
 
 const HEALTH_TIMEOUT_MS = 4000
+const HEALTH_INTERVAL_MS = 30_000
 const RETRY_INTERVAL_MS = 8000
 
 function isBackendUrl(url?: string): boolean {
@@ -17,56 +20,61 @@ function isBackendUrl(url?: string): boolean {
 }
 
 export function BackendStatusBanner() {
-  const [isBackendDown, setIsBackendDown] = useState(false)
+  const [failureKind, setFailureKind] = useState<FailureKind | null>(null)
+  const isBackendDown = failureKind !== null
   const [isChecking, setIsChecking] = useState(false)
-  const failureKindRef = useRef<FailureKind>("gateway")
-  const checkingRef = useRef(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState(RETRY_INTERVAL_MS / 1000)
+  const activeCheck = useRef<AbortController | null>(null)
+  const wasDown = useRef(false)
+
+  const reportConnection = useCallback((failure: FailureKind | null) => {
+    // A newer API result takes precedence over a pending health probe.
+    activeCheck.current?.abort()
+    activeCheck.current = null
+    setIsChecking(false)
+    if (!failure && wasDown.current) {
+      toast.success("Back online", { duration: 2500, position: "top-center" })
+      setDismissed(false)
+      setSecondsLeft(RETRY_INTERVAL_MS / 1000)
+    }
+    wasDown.current = failure !== null
+    setFailureKind(failure)
+  }, [])
 
   const checkHealth = useCallback(async () => {
-    if (checkingRef.current) return
-    checkingRef.current = true
-    setIsChecking(true)
-
+    if (activeCheck.current) return
     const controller = new AbortController()
+    activeCheck.current = controller
+    setIsChecking(true)
+    setSecondsLeft(RETRY_INTERVAL_MS / 1000)
     const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS)
+    let failure: FailureKind | null = "gateway"
 
     try {
-      const targetUrl =
-        failureKindRef.current === "upstream"
-          ? `${usersApiUrl}/hydrate`
-          : healthApiUrl
-
-      const res = await fetch(targetUrl, {
-        method: "GET",
-        credentials: failureKindRef.current === "upstream" ? "include" : "omit",
+      const res = await fetch(healthApiUrl, {
+        credentials: "omit",
         cache: "no-store",
         signal: controller.signal,
       })
 
-      // Any non-5xx response proves the backend is reachable
-      if (res.status < 500) {
-        setIsBackendDown(false)
-        failureKindRef.current = "gateway"
-      } else {
-        failureKindRef.current = res.status >= 502 ? "upstream" : "gateway"
-        setIsBackendDown(true)
-      }
+      failure = "upstream"
+      if (res.ok && (await res.json()).status === "ok") failure = null
     } catch {
-      failureKindRef.current = "gateway"
-      setIsBackendDown(true)
+      // A timeout or network error leaves the gateway unreachable.
     } finally {
       clearTimeout(timer)
-      checkingRef.current = false
-      setIsChecking(false)
     }
-  }, [])
+    if (activeCheck.current !== controller) return
+    activeCheck.current = null
+    reportConnection(failure)
+  }, [reportConnection])
 
   useEffect(() => {
     const interceptorId = axios.interceptors.response.use(
       (response) => {
         if (isBackendUrl(response.config?.url)) {
-          setIsBackendDown(false)
-          failureKindRef.current = "gateway"
+          reportConnection(null)
         }
         return response
       },
@@ -78,18 +86,13 @@ export function BackendStatusBanner() {
         const url = axios.isAxiosError(error) ? error.config?.url : undefined
         if (isBackendUrl(url)) {
           if (!error.response) {
-            failureKindRef.current = "gateway"
-            setIsBackendDown(true)
+            reportConnection("gateway")
           } else if (
             error.response.status === 502 ||
             error.response.status === 503 ||
             error.response.status === 504
           ) {
-            failureKindRef.current = "upstream"
-            setIsBackendDown(true)
-          } else if (error.response.status < 500) {
-            setIsBackendDown(false)
-            failureKindRef.current = "gateway"
+            reportConnection("upstream")
           }
         }
 
@@ -97,76 +100,82 @@ export function BackendStatusBanner() {
       }
     )
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Start the initial network health check after the interceptor is installed.
     void checkHealth()
 
     return () => {
       axios.interceptors.response.eject(interceptorId)
+      activeCheck.current?.abort()
+      activeCheck.current = null
     }
-  }, [checkHealth])
+  }, [checkHealth, reportConnection])
 
   useEffect(() => {
-    if (!isBackendDown) return
+    if (isChecking) return
 
-    const interval = setInterval(() => {
-      void checkHealth()
-    }, RETRY_INTERVAL_MS)
-
-    const handleOnline = () => {
-      void checkHealth()
-    }
-
-    const handleVisibility = () => {
+    const checkWhenVisible = () => {
       if (document.visibilityState === "visible") {
         void checkHealth()
       }
     }
 
-    window.addEventListener("online", handleOnline)
-    document.addEventListener("visibilitychange", handleVisibility)
+    const interval = isBackendDown ? RETRY_INTERVAL_MS : HEALTH_INTERVAL_MS
+    const retry = setInterval(checkWhenVisible, interval)
+    let countdown: ReturnType<typeof setInterval> | undefined
+    if (isBackendDown && !dismissed) {
+      const deadline = Date.now() + interval
+      countdown = setInterval(() => {
+        setSecondsLeft(Math.max(1, Math.ceil((deadline - Date.now()) / 1000)))
+      }, 1000)
+    }
+
+    window.addEventListener("online", checkWhenVisible)
+    document.addEventListener("visibilitychange", checkWhenVisible)
 
     return () => {
-      clearInterval(interval)
-      window.removeEventListener("online", handleOnline)
-      document.removeEventListener("visibilitychange", handleVisibility)
+      clearInterval(retry)
+      clearInterval(countdown)
+      window.removeEventListener("online", checkWhenVisible)
+      document.removeEventListener("visibilitychange", checkWhenVisible)
     }
-  }, [isBackendDown, checkHealth])
+  }, [isBackendDown, isChecking, dismissed, checkHealth])
 
-  if (!isBackendDown) return null
+  if (!isBackendDown || dismissed) return null
 
   return (
     <div
-      role="alert"
-      aria-live="assertive"
-      className="fixed top-3 left-1/2 z-[100] w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 animate-in fade-in slide-in-from-top-2 duration-200"
+      className="fixed top-[max(5.5rem,env(safe-area-inset-top))] left-1/2 z-[100] flex w-[calc(100%-1.5rem)] max-w-[29rem] -translate-x-1/2 items-center gap-2 rounded-[var(--radius-sketch-lg)] border border-[var(--pencil-coral)]/40 bg-surface p-3 text-ink shadow-lg sm:gap-3 sm:pl-4"
     >
-      <div className="flex items-center gap-3 rounded-[14px_11px_15px_12px] border border-[var(--pencil-coral)] bg-surface px-3.5 py-2.5 text-ink shadow-md">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-[8px_6px_9px_7px] bg-[var(--pencil-coral-soft)] text-[var(--pencil-coral)]">
-          <IconCloudOff className="size-4.5" stroke={1.8} />
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-sm font-semibold leading-tight text-ink">
-            Backend service is down
-          </p>
-          <p className="mt-0.5 text-xs leading-snug text-ink-muted">
-            Unable to communicate with OpenSpace servers. Please try again later.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void checkHealth()}
-          disabled={isChecking}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[8px_6px_9px_7px] border border-line-strong bg-paper-subtle px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <IconRefresh
-            className={cn("size-3.5 text-[var(--pencil-coral)]", isChecking && "animate-spin")}
-            stroke={1.8}
-          />
-          <span>{isChecking ? "Checking" : "Retry"}</span>
-        </button>
+      <div className="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--pencil-coral-soft)] text-[var(--pencil-coral)] min-[370px]:grid">
+        <IconCloudOff aria-hidden="true" size={22} stroke={1.8} />
       </div>
+      <div className="min-w-0 flex-1">
+        <p role="alert" className="text-sm font-semibold tracking-tight">
+          {failureKind === "upstream" ? "OpenSpace is temporarily unavailable" : "Can’t reach OpenSpace"}
+          <span className="sr-only">. We’ll retry automatically.</span>
+        </p>
+        <p aria-hidden="true" className="mt-0.5 text-xs text-ink-muted tabular-nums">
+          {isChecking ? "Reconnecting…" : `Retrying in ${secondsLeft}s`}
+        </p>
+      </div>
+      <Button
+        variant="ghost"
+        onClick={() => void checkHealth()}
+        disabled={isChecking}
+        aria-busy={isChecking}
+        className="h-10 shrink-0 gap-1.5 rounded-xl bg-accent px-3 text-accent-foreground hover:bg-accent/70 hover:text-accent-foreground"
+      >
+        <IconRefresh aria-hidden="true" className={cn("size-4", isChecking && "motion-safe:animate-spin")} />
+        Retry
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Dismiss connection alert"
+        onClick={() => setDismissed(true)}
+        className="shrink-0 rounded-full"
+      >
+        <IconX aria-hidden="true" size={17} />
+      </Button>
     </div>
   )
 }

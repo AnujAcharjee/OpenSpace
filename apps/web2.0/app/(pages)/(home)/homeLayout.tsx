@@ -62,13 +62,14 @@ export default function HomeLayout() {
   const showChat = isLg || !!activeRoom
 
   return (
-    <div className="relative flex h-svh w-full overflow-hidden bg-paper bg-[radial-gradient(ellipse_at_top_right,rgba(212,160,61,0.06),transparent_50%),radial-gradient(ellipse_at_bottom_left,rgba(59,122,119,0.04),transparent_50%)] p-1.5 sm:p-2.5">
+    <div className="chat-dashboard relative flex h-svh w-full overflow-hidden bg-paper-subtle/60 p-2 sm:p-3">
       <ResizablePanelGroup className="h-full w-full">
         {showSidebar && (
           <>
             <ResizablePanel
-              defaultSize={isLg ? 25 : 100}
-              minSize={isLg ? 18 : 100}
+              defaultSize={isLg ? 320 : "100%"}
+              minSize={isLg ? 240 : "100%"}
+              maxSize={isLg ? "38%" : "100%"}
             >
               <div className="h-full overflow-hidden">
                 <ChannelsSection />
@@ -77,15 +78,14 @@ export default function HomeLayout() {
             {isLg && showChat && (
               <ResizableHandle
                 withHandle
-                className="w-2 bg-transparent hover:bg-[var(--pencil-teal-soft)] transition-colors mx-0.5 rounded-full cursor-col-resize"
+                className="mx-0.5 w-2 rounded-full bg-transparent hover:bg-accent focus-visible:bg-accent cursor-col-resize"
               />
             )}
           </>
         )}
         {showChat && (
           <ResizablePanel
-            defaultSize={isLg ? 75 : 100}
-            minSize={isLg ? 25 : 100}
+            minSize={isLg ? "62%" : "100%"}
           >
             <div className="h-full overflow-hidden">
               <ChatSection room={activeRoom} />

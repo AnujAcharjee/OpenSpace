@@ -2,7 +2,6 @@
 
 import { useState, useMemo, useEffect, useRef, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Card, CardContent } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -496,6 +495,8 @@ export default function ChannelsSection() {
   const {
     activeRoom,
     rooms,
+    messages,
+    onlineUsers,
     user,
     roomUiOptions,
     setActiveRoom,
@@ -505,6 +506,8 @@ export default function ChannelsSection() {
     useShallow((state) => ({
       activeRoom: state.activeRoom,
       rooms: state.rooms,
+      messages: state.messages,
+      onlineUsers: state.onlineUsers,
       user: state.user,
       roomUiOptions: state.roomUiOptions,
       setActiveRoom: state.setActiveRoom,
@@ -516,6 +519,17 @@ export default function ChannelsSection() {
   const { deleteRoom, leaveRoom } = useRooms()
   const [filterQuery, setFilterQuery] = useState("")
   const [isNewChatOpen, setIsNewChatOpen] = useState(false)
+
+  const lastMessages = useMemo(() => new Map(rooms.map((room) => {
+    const cached = messages[room.id]?.at(-1)
+    const fromRoom = room.lastMessage
+    const latest = cached && (
+      !fromRoom ||
+      cached.id === fromRoom.id ||
+      safeTimestamp(cached.createdAt) > safeTimestamp(fromRoom.createdAt)
+    ) ? cached : fromRoom
+    return [room.id, latest]
+  })), [rooms, messages])
 
   // Filter and sort conversations
   const sortedRooms = useMemo(() => {
@@ -550,16 +564,16 @@ export default function ChannelsSection() {
       }
 
       const aTime = Math.max(
-        safeTimestamp(a.lastMessage?.createdAt),
+        safeTimestamp(lastMessages.get(a.id)?.createdAt),
         safeTimestamp(a.createdAt)
       )
       const bTime = Math.max(
-        safeTimestamp(b.lastMessage?.createdAt),
+        safeTimestamp(lastMessages.get(b.id)?.createdAt),
         safeTimestamp(b.createdAt)
       )
       return bTime - aTime
     })
-  }, [rooms, user, roomUiOptions, filterQuery, getRoomDisplayName, getOtherParticipant])
+  }, [rooms, user, roomUiOptions, filterQuery, lastMessages])
 
   function handleRoomSelect(room: RoomRecord) {
     setActiveRoom(room.id)
@@ -585,9 +599,9 @@ export default function ChannelsSection() {
   }
 
   return (
-    <Card className="h-full w-full flex flex-col border border-[#d4a03d]/40 dark:border-line bg-paper rounded-[var(--radius-sketch-md)] overflow-hidden shadow-xs">
+    <Card className="h-full w-full flex flex-col gap-0 border-line bg-paper py-0 rounded-[var(--radius-sketch-lg)] overflow-hidden shadow-xs">
       {/* ─── TOP BAR ─── */}
-      <div className="h-11 px-3 border-b border-line flex items-center justify-between gap-2 shrink-0">
+      <div className="h-[68px] px-4 border-b border-line flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center min-w-0">
           <AppIcon size="sm" />
         </div>
@@ -599,7 +613,7 @@ export default function ChannelsSection() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setIsNewChatOpen(true)}
-                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sketch-sm)] text-ink-muted transition-all hover:bg-surface-hover hover:text-ink"
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sketch-sm)] bg-accent text-accent-foreground hover:bg-accent/70"
                 aria-label="New Conversation"
               >
                 <IconPlus size={18} />
@@ -612,7 +626,7 @@ export default function ChannelsSection() {
       </div>
 
       {/* ─── SEARCH INPUT ─── */}
-      <div className="px-3 pt-2.5 pb-2 shrink-0">
+      <div className="px-3 pt-4 pb-3 shrink-0">
         <div className="relative">
           <IconSearch
             size={14}
@@ -623,7 +637,7 @@ export default function ChannelsSection() {
             placeholder="Search conversations..."
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
-            className="w-full h-8 pl-8 pr-7 text-xs bg-paper-subtle border border-line rounded-[var(--radius-sketch-sm)] text-ink placeholder:text-ink-subtle focus:outline-hidden focus:ring-1 focus:ring-[var(--pencil-teal)] transition-all"
+            className="w-full h-10 pl-8 pr-7 text-sm bg-surface border border-line rounded-xl text-ink placeholder:text-ink-muted focus:outline-hidden focus:ring-1 focus:ring-[var(--pencil-teal)]"
           />
           {filterQuery && (
             <button
@@ -638,7 +652,13 @@ export default function ChannelsSection() {
       </div>
 
       {/* ─── CONVERSATIONS LIST ─── */}
-      <ScrollArea className="flex-1 px-1.5 pb-2">
+      <h2 className="px-5 pb-2 text-xs font-semibold text-ink-muted">Chats</h2>
+      <div
+        role="region"
+        aria-label="Conversations"
+        tabIndex={0}
+        className="scrollbar-ultra-thin min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
         <div className="space-y-0.5">
           {sortedRooms.length === 0 ? (
             <div className="p-6 text-center space-y-3">
@@ -672,7 +692,7 @@ export default function ChannelsSection() {
               const displayAvatar = getRoomDisplayAvatar(room, user?.id)
               const otherUser = isDirect ? getOtherParticipant(room, user?.id) : null
 
-              const lastMsg = room.lastMessage
+              const lastMsg = lastMessages.get(room.id)
               const lastMsgTime = formatRelativeTime(lastMsg?.createdAt || room.createdAt)
               const lastMsgPreview = lastMsg
                 ? ("isDeleted" in lastMsg && lastMsg.isDeleted === true)
@@ -686,15 +706,16 @@ export default function ChannelsSection() {
                     <button
                       type="button"
                       onClick={() => handleRoomSelect(room)}
-                      className={`w-full flex items-center gap-2.5 p-2 rounded-[var(--radius-sketch-sm)] text-left transition-all cursor-pointer ${
+                      aria-current={isActive ? "true" : undefined}
+                      className={`w-full flex items-center gap-3 border p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
                         isActive
-                          ? "bg-[var(--pencil-teal-soft)]/60 text-ink ring-1 ring-[var(--pencil-teal)]/40 shadow-xs"
-                          : "hover:bg-paper-subtle text-ink"
+                          ? "border-primary/45 bg-accent text-ink dark:bg-[#294761]"
+                          : "border-transparent hover:bg-accent/40 text-ink dark:hover:bg-surface-hover"
                       }`}
                     >
                       {/* Avatar with presence */}
                       <div className="relative shrink-0">
-                        <Avatar className="size-10 rounded-[var(--radius-sketch-sm)] border border-line bg-paper-subtle">
+                        <Avatar className={`size-10 border-line bg-paper-subtle ${isDirect ? "rounded-full" : "rounded-xl"}`}>
                           {displayAvatar && (
                             <AvatarImage src={displayAvatar} alt={displayName} />
                           )}
@@ -712,25 +733,28 @@ export default function ChannelsSection() {
                             )}
                           </AvatarFallback>
                         </Avatar>
+                        {otherUser && onlineUsers[otherUser.id] && (
+                          <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-paper bg-emerald-500">
+                            <span className="sr-only">Online</span>
+                          </span>
+                        )}
                       </div>
 
                       {/* Info & Last message snippet */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <div className="mb-0.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
                           <span
-                            className={`text-xs font-semibold truncate ${
-                              isActive ? "text-[var(--pencil-teal)]" : "text-ink"
-                            }`}
+                            className="truncate text-sm font-semibold text-ink"
                           >
                             {displayName}
                           </span>
-                          <span className="text-[10px] text-ink-subtle shrink-0">
+                          <span className="whitespace-nowrap text-[10px] tabular-nums text-ink-muted">
                             {lastMsgTime}
                           </span>
                         </div>
 
                         <div className="flex items-center justify-between gap-1">
-                          <p className="text-[11px] text-ink-muted truncate">
+                          <p className="min-w-0 flex-1 truncate text-xs text-ink-muted">
                             {isDirect ? (
                               lastMsgPreview
                             ) : lastMsg?.senderUsername ? (
@@ -753,7 +777,8 @@ export default function ChannelsSection() {
                               />
                             )}
                             {unreadCount > 0 && (
-                              <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[10px] font-bold bg-[var(--pencil-coral)] text-white">
+                              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ae4339] px-1.5 text-[11px] font-bold text-white">
+                                <span className="sr-only">Unread messages </span>
                                 {unreadCount > 99 ? "99+" : unreadCount}
                               </span>
                             )}
@@ -801,7 +826,7 @@ export default function ChannelsSection() {
             })
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* ─── NEW CHAT MODAL ─── */}
       <NewChatDialog

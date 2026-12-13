@@ -27,14 +27,16 @@ const fontMono = JetBrains_Mono({
   variable: "--font-mono",
 })
 
+const appDescription =
+  "Chat with friends in real time on OpenSpace. Send private messages, create group chats, reply to messages, and share photos and files."
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://openspace.anujacharjee.com"),
   title: {
     default: "OpenSpace — Illustrated Stationery Real-Time Chat",
     template: "%s | OpenSpace",
   },
-  description:
-    "A modern real-time chat application inspired by colored-pencil illustrations and fine stationery. Discover channels, join conversations, and connect with people worldwide.",
+  description: appDescription,
   keywords: [
     "OpenSpace",
     "illustrated chat",
@@ -54,19 +56,24 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "OpenSpace — Illustrated Stationery Real-Time Chat",
-    description:
-      "A modern real-time chat application inspired by colored-pencil illustrations and fine stationery.",
+    description: appDescription,
     url: "https://openspace.anujacharjee.com",
     siteName: "OpenSpace",
+    images: [{
+      url: "/og-image.png",
+      width: 1200,
+      height: 630,
+      alt: "OpenSpace landing page with a preview of the Hoomies group chat",
+    }],
     locale: "en_US",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "OpenSpace — Illustrated Stationery Real-Time Chat",
-    description:
-      "A modern real-time chat application inspired by colored-pencil illustrations and fine stationery.",
+    description: appDescription,
     creator: "@AnujAcharjee",
+    images: ["/og-image.png"],
   },
   icons: {
     icon: [
@@ -89,8 +96,7 @@ const jsonLd = {
       "@id": "https://openspace.anujacharjee.com/#website",
       url: "https://openspace.anujacharjee.com",
       name: "OpenSpace",
-      description:
-        "A modern real-time chat application inspired by colored-pencil illustrations and fine stationery.",
+      description: appDescription,
       publisher: {
         "@type": "Person",
         name: "Anuj Acharjee",

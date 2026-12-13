@@ -89,6 +89,17 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
             creator: null,
             _count: { members: 420 },
             members: [],
+            messages: [{
+              id: 'message-1',
+              type: 'TEXT',
+              userId: 'u-1',
+              roomId: 'room-public',
+              text: 'See you at dinner',
+              isDeleted: false,
+              createdAt: now,
+              updatedAt: now,
+              user: { username: 'alice' },
+            }],
           },
         },
       ],
@@ -106,6 +117,10 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
                 include: expect.objectContaining({
                   _count: { select: { members: true } },
                   members: expect.objectContaining({ take: 50 }),
+                  messages: expect.objectContaining({
+                    take: 1,
+                    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                  }),
                 }),
               }),
             }),
@@ -118,6 +133,14 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
     expect(payload.data.rooms[0].memberCount).toBe(420);
     expect(payload.data.rooms[0].isPrivate).toBe(false);
     expect(payload.data.rooms[0].topics).toEqual(['general']);
+    expect(payload.data.rooms[0].lastMessage).toMatchObject({
+      id: 'message-1',
+      roomId: 'room-public',
+      sender: 'u-1',
+      senderUsername: 'alice',
+      text: 'See you at dinner',
+      createdAt: now.toISOString(),
+    });
   });
 
   it('createGroupRoom persists isPrivate and deduplicated topics', async () => {

@@ -14,8 +14,8 @@
 - Full details in [`.agents/rules/deploy-and-commit-safety.md`](.agents/rules/deploy-and-commit-safety.md).
 
 ## 2. Web2.0 Redesign Rules
-- **Functional Preservation**: Visual redesign only. Preserve 100% of existing functionality, routes, APIs, WebSocket contracts, and Zustand state logic from `apps/web`. See [`.agents/rules/frontend-preservation.md`](.agents/rules/frontend-preservation.md).
-- **Illustrated Aesthetics**: Follow the colored-pencil & ink illustrated stationery design system. See [`.agents/rules/frontend-aesthetics.md`](.agents/rules/frontend-aesthetics.md).
+- For visual changes in `apps/web2.0`, follow the [UI theme](.agents/rules/ui-theme.md) and [OpenSpace UI skill](.agents/skills/openspace-ui/SKILL.md).
+- Preserve existing features, routes, APIs, WebSocket contracts and Zustand logic during redesigns.
 
 ## 3. Specialized Workspace Skills
 Consult the project runbooks under [`.agents/skills/`](.agents/skills) for:
@@ -24,4 +24,4 @@ Consult the project runbooks under [`.agents/skills/`](.agents/skills) for:
 - API Gateway & service routes: `service-api-routing`
 - Docker infrastructure & local dev: `dev-environment-docker`
 - Monorepo testing & Vitest: `monorepo-quality-testing`
-- Frontend development: `frontend-web-workflow`
+- Frontend development: [`web2-workflow`](.agents/skills/web2-workflow/SKILL.md)

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react"
+import type { CSSProperties } from "react"
 import { useRouter } from "next/navigation"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import useAppStore, {
@@ -79,6 +80,7 @@ import { AppIcon } from "@/components/AppIcon"
 
 type MessageBubbleParent = {
   id: string
+  senderId: string
   username: string
   message?: string
   isDeleted?: boolean
@@ -90,6 +92,37 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function isSystemMessage(message: RoomMessage) {
+  return message.type?.toUpperCase() === "SYSTEM" ||
+    message.senderUsername?.toLowerCase() === "system" ||
+    message.sender?.toLowerCase() === "system"
+}
+
+function senderHue(senderId: string) {
+  let hash = 2166136261
+  for (const character of senderId) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619)
+  }
+  return (hash >>> 0) % 360
+}
+
+function MessageDate({ date }: { date: Date }) {
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  let label = date.toLocaleDateString(undefined, { dateStyle: "medium" })
+  if (date.toDateString() === today.toDateString()) label = "Today"
+  if (date.toDateString() === yesterday.toDateString()) label = "Yesterday"
+
+  return (
+    <div className="mb-4 flex items-center gap-4 text-[11px] font-medium text-ink-muted">
+      <span className="h-px flex-1 bg-line" />
+      {label}
+      <span className="h-px flex-1 bg-line" />
+    </div>
+  )
 }
 
 interface ChatSectionProps {
@@ -208,8 +241,8 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
   // ─── EMPTY STATE: NO ACTIVE CHAT ───
   if (!room) {
     return (
-      <div className="h-full w-full p-1 sm:p-1.5">
-        <Card className="flex h-full w-full flex-col items-center justify-center border border-[#d4a03d]/40 dark:border-line bg-paper rounded-[var(--radius-sketch-md)] shadow-xs p-6 text-center">
+      <div className="h-full w-full">
+        <Card className="flex h-full w-full flex-col items-center justify-center border-line bg-surface rounded-[var(--radius-sketch-lg)] shadow-xs p-6 text-center">
           <div className="flex flex-col items-center max-w-sm space-y-4">
             <div className="relative flex items-center justify-center py-2 animate-pulse">
               <AppIcon size="lg" />
@@ -240,10 +273,10 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
   const otherUser = isDirect ? getOtherParticipant(room, user?.id) : null
 
   return (
-    <div className="h-full w-full p-1 sm:p-1.5">
-      <Card className="flex h-full w-full flex-col gap-0 border border-[#d4a03d]/40 dark:border-line bg-paper shadow-xs rounded-[var(--radius-sketch-md)] p-0 overflow-hidden">
+    <div className="h-full w-full">
+      <Card className="flex h-full w-full flex-col gap-0 border-line bg-surface shadow-xs rounded-[var(--radius-sketch-lg)] p-0 overflow-hidden">
         {/* ─── HEADER ─── */}
-        <CardHeader className="shrink-0 flex items-center justify-between border-b border-line bg-paper-subtle/80 px-3 py-2.5 backdrop-blur-xs">
+        <CardHeader className="flex h-[68px] shrink-0 items-center justify-between border-b border-line bg-paper px-3 py-0 [.border-b]:pb-0 sm:px-5">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {/* Mobile Back Button */}
             <button
@@ -252,7 +285,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                 setActiveRoom(null)
                 onShowSidebar?.()
               }}
-              className="flex items-center justify-center rounded-[var(--radius-sketch-sm)] p-1 text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer md:hidden shrink-0"
+              className="flex items-center justify-center rounded-[var(--radius-sketch-sm)] p-1 text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer lg:hidden shrink-0"
               aria-label="Back to conversations"
             >
               <IconChevronLeft size={20} />
@@ -260,7 +293,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
 
             {/* Avatar */}
             <div className="relative shrink-0">
-              <Avatar className="size-9 rounded-[var(--radius-sketch-sm)] border border-line bg-paper">
+              <Avatar className={`size-10 border-line bg-paper ${isDirect ? "rounded-full" : "rounded-xl"}`}>
                 {displayAvatar && <AvatarImage src={displayAvatar} alt={displayName} />}
                 <AvatarFallback
                   className={`text-xs font-bold ${
@@ -276,7 +309,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
 
             {/* Title & Subtitle */}
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-sm font-semibold truncate tracking-tight text-ink">
+              <h2 className="font-display text-base font-semibold truncate tracking-tight text-ink">
                 {displayName}
               </h2>
               <p className="text-[11px] text-ink-muted truncate">
@@ -344,8 +377,13 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
               )}
 
               {/* Message History Stream */}
-              <ScrollArea className="flex-1 px-3 py-3">
-                <div className="space-y-2">
+              <div
+                role="region"
+                aria-label="Message history"
+                tabIndex={0}
+                className="scrollbar-ultra-thin min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
+              >
+                <div className="mx-auto max-w-3xl">
                   {isLoading && roomMessages.length === 0 ? (
                     <div className="flex items-center justify-center py-12 gap-2 text-ink-muted text-xs font-display">
                       <IconLoader2 className="size-4 animate-spin text-[var(--pencil-teal)]" />
@@ -381,71 +419,78 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                       </p>
                     </div>
                   ) : (
-                    roomMessages.map((msg) => {
-                      const isSystem =
-                        msg.type?.toUpperCase() === "SYSTEM" ||
-                        msg.senderUsername?.toLowerCase() === "system" ||
-                        msg.sender?.toLowerCase() === "system"
-
-                      if (isSystem) {
-                        return (
-                          <SystemMessageNotice
-                            key={msg.id}
-                            id={msg.id}
-                            text={msg.text}
-                            timestamp={formatMessageTime(msg.createdAt)}
-                          />
-                        )
-                      }
-
+                    roomMessages.map((msg, index) => {
+                      const previous = roomMessages[index - 1]
+                      const date = new Date(msg.createdAt)
+                      const previousDate = previous && new Date(previous.createdAt)
+                      const newDay = date.toDateString() !== previousDate?.toDateString()
+                      const system = isSystemMessage(msg)
+                      const grouped = Boolean(
+                        previous && previousDate && !newDay &&
+                        previous.sender === msg.sender &&
+                        !previous.isDeleted && !msg.isDeleted &&
+                        !system && !isSystemMessage(previous) &&
+                        date.getTime() - previousDate.getTime() <= 5 * 60_000
+                      )
                       const isOwn = msg.sender === user?.id
                       const parentMsg = msg.parentId ? roomMessagesById.get(msg.parentId) : undefined
 
                       return (
-                        <MessageBubble
-                          key={msg.id}
-                          id={msg.id}
-                          username={getAuthorName(msg)}
-                          avatar={getAuthorAvatar(msg) ?? undefined}
-                          parentId={msg.parentId}
-                          parentMessage={
-                            parentMsg
-                              ? {
-                                  id: parentMsg.id,
-                                  username: getAuthorName(parentMsg),
-                                  message: getMessageBody(parentMsg),
-                                  isDeleted: parentMsg.isDeleted,
-                                }
-                              : undefined
-                          }
-                          message={msg.text}
-                          attachments={
-                            msg.attachments ? JSON.stringify(msg.attachments) : undefined
-                          }
-                          timestamp={formatMessageTime(msg.createdAt)}
-                          isOwn={isOwn}
-                          status={msg.status}
-                          isDeleted={msg.isDeleted}
-                          canDelete={isOwn && !msg.isDeleted}
-                          onReply={() => setReplyingTo(msg)}
-                          onDelete={() => handleDeleteMessage(msg.id)}
-                          onPreviewImage={(url, name) => setLightboxMedia({ url, name })}
-                        />
+                        <div key={msg.id} className={grouped ? "mt-1" : "mt-4 first:mt-0"}>
+                          {newDay && !Number.isNaN(date.getTime()) && <MessageDate date={date} />}
+                          {system ? (
+                            <SystemMessageNotice
+                              id={msg.id}
+                              text={msg.text}
+                              timestamp={formatMessageTime(msg.createdAt)}
+                            />
+                          ) : (
+                            <MessageBubble
+                              grouped={grouped}
+                              id={msg.id}
+                              senderId={msg.sender}
+                              username={getAuthorName(msg)}
+                              avatar={getAuthorAvatar(msg) ?? undefined}
+                              parentId={msg.parentId}
+                              parentMessage={
+                                parentMsg
+                                  ? {
+                                      id: parentMsg.id,
+                                      senderId: parentMsg.sender,
+                                      username: getAuthorName(parentMsg),
+                                      message: getMessageBody(parentMsg),
+                                      isDeleted: parentMsg.isDeleted,
+                                    }
+                                  : undefined
+                              }
+                              message={getMessageBody(msg)}
+                              attachments={msg.attachments}
+                              timestamp={formatMessageTime(msg.createdAt)}
+                              isOwn={isOwn}
+                              status={msg.status}
+                              isDeleted={msg.isDeleted}
+                              canDelete={isOwn && !msg.isDeleted}
+                              onReply={() => setReplyingTo(msg)}
+                              onDelete={() => handleDeleteMessage(msg.id)}
+                              onPreviewImage={(url, name) => setLightboxMedia({ url, name })}
+                            />
+                          )}
+                        </div>
                       )
                     })
                   )}
                   <div ref={messagesEndRef} />
                 </div>
-              </ScrollArea>
+              </div>
             </div>
           )}
         </CardContent>
 
         {/* ─── MESSAGE COMPOSER FOOTER ─── */}
         {!showMembersPanel && (
-          <CardFooter className="shrink-0 border-t border-line bg-paper-subtle/80 p-2.5 relative overflow-visible">
+          <CardFooter className="relative shrink-0 overflow-visible border-t border-line bg-paper p-3 [.border-t]:pt-3 sm:px-5">
             <form
-              className="relative flex w-full flex-col gap-1.5"
+              className="relative mx-auto flex w-full max-w-3xl flex-col gap-2"
               onSubmit={handleSendMessage}
             >
               {/* Emoji Picker Popover */}
@@ -536,7 +581,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                   className="hidden"
                 />
 
-                <InputGroup className="h-9.5 flex-1 border border-line bg-paper shadow-2xs rounded-[var(--radius-sketch-sm)] focus-within:border-[var(--pencil-teal)]">
+                <InputGroup className="h-13 min-w-0 flex-1 rounded-2xl border border-line bg-surface shadow-2xs focus-within:border-primary">
                   <InputGroupAddon align="inline-start">
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -546,7 +591,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                           className="p-1 text-ink-muted hover:text-ink transition cursor-pointer"
                           aria-label="Attach file"
                         >
-                          <IconPaperclip size={18} />
+                          <IconPaperclip size={21} />
                         </button>
                       </TooltipTrigger>
                       <TooltipContent>Attach image or PDF</TooltipContent>
@@ -593,7 +638,7 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                           }`}
                           aria-label="Add emoji"
                         >
-                          <IconMoodSmile size={18} />
+                          <IconMoodSmile size={21} />
                         </button>
                       </TooltipTrigger>
                       <TooltipContent>Add emoji</TooltipContent>
@@ -604,7 +649,8 @@ export default function ChatSection({ room, onShowSidebar }: ChatSectionProps) {
                       variant="ghost"
                       size="icon-sm"
                       disabled={!user || (!draft.trim() && !stagedAttachment) || isSending}
-                      className="text-[var(--pencil-teal)] hover:text-[var(--pencil-teal)]/80 cursor-pointer disabled:opacity-40"
+                      aria-label="Send message"
+                      className="size-9 cursor-pointer rounded-xl bg-[#406ca2] text-white hover:bg-[#345982] hover:text-white disabled:bg-accent disabled:text-accent-foreground disabled:opacity-60"
                     >
                       <IconBrandTelegram size={18} />
                     </InputGroupButton>
@@ -687,7 +733,9 @@ function SystemMessageNotice({
 // ─── MESSAGE BUBBLE COMPONENT ───
 
 function MessageBubble({
+  grouped,
   id,
+  senderId,
   username,
   avatar,
   parentId,
@@ -703,7 +751,9 @@ function MessageBubble({
   onDelete,
   onPreviewImage,
 }: {
+  grouped: boolean
   id?: string
+  senderId: string
   username: string
   avatar?: string
   parentId?: string
@@ -719,6 +769,11 @@ function MessageBubble({
   onDelete: () => void
   onPreviewImage?: (url: string, name: string) => void
 }) {
+  const senderColor = {
+    "--sender-hue": senderHue(senderId),
+    "--quote-hue": parentMessage && senderHue(parentMessage.senderId),
+  } as CSSProperties
+
   const parsedAttachments = useMemo<ChatAttachment[]>(() => {
     if (!attachments) return []
     try {
@@ -740,14 +795,19 @@ function MessageBubble({
   return (
     <div
       id={id}
-      className={`group relative flex w-full items-end gap-2 px-1 py-0.5 ${
+      style={senderColor}
+      className={`group relative flex w-full items-end gap-2 px-1 [--sender-color:hsl(var(--sender-hue)_48%_33%)] dark:[--sender-color:hsl(var(--sender-hue)_62%_72%)] ${
         isOwn ? "justify-end" : "justify-start"
       }`}
     >
-      {!isOwn && (
-        <Avatar className="size-7 shrink-0 mb-1 rounded-[var(--radius-sketch-sm)] border border-line">
+      {grouped || isDeleted ? (
+        <div aria-hidden="true" className={`size-8 shrink-0 ${isOwn ? "order-last" : ""}`} />
+      ) : (
+        <Avatar
+          className={`size-8 shrink-0 rounded-full border-line ${isOwn ? "order-last" : ""}`}
+        >
           {avatar && <AvatarImage src={avatar} alt={username} />}
-          <AvatarFallback className="text-[10px] font-semibold bg-paper-subtle text-ink">
+          <AvatarFallback className="rounded-full bg-paper-subtle text-[11px] font-semibold text-[var(--sender-color)]">
             {username[0]?.toUpperCase() ?? "U"}
           </AvatarFallback>
         </Avatar>
@@ -756,14 +816,14 @@ function MessageBubble({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            className={`relative flex min-w-0 max-w-[85%] sm:max-w-[75%] flex-col select-text ${
+            className={`relative flex min-w-0 max-w-[calc(100%-2.5rem)] sm:max-w-[75%] flex-col select-text ${
               isOwn ? "items-end" : "items-start"
             }`}
           >
             {/* Quick action bar on hover */}
             {!isDeleted && (
               <div
-                className={`absolute -top-3.5 opacity-0 group-hover:opacity-100 transition-opacity z-10 flex items-center gap-0.5 bg-paper border border-line rounded-[var(--radius-sketch-sm)] p-0.5 shadow-xs ${
+                className={`absolute -top-3.5 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 transition-opacity z-10 flex items-center gap-0.5 bg-paper border border-line rounded-[var(--radius-sketch-sm)] p-0.5 shadow-xs ${
                   isOwn ? "left-0" : "right-0"
                 }`}
               >
@@ -796,27 +856,26 @@ function MessageBubble({
               </div>
             )}
 
+            {!isDeleted && !isOwn && !grouped && (
+              <div className="mb-1 px-1 text-xs font-semibold text-[var(--sender-color)]">
+                {username}
+              </div>
+            )}
+
             {/* Bubble Container */}
             <div
-              className={`px-3 py-2 text-xs leading-relaxed sm:text-sm text-ink transition-all shadow-2xs ${
+              className={`max-w-full px-3.5 py-2 text-sm leading-relaxed text-ink [overflow-wrap:anywhere] ${
                 isDeleted
                   ? "bg-paper-subtle border border-line italic text-ink-muted rounded-[var(--radius-sketch-sm)]"
                   : isOwn
-                    ? "bg-paper border border-[var(--pencil-teal)]/30 rounded-[14px_11px_4px_12px]"
-                    : "bg-paper-subtle border border-line-strong rounded-[4px_14px_12px_11px]"
+                    ? "bg-accent/80 dark:bg-[#2b4863] border border-primary/20 rounded-[15px_15px_5px_15px]"
+                    : "bg-paper dark:bg-[#283b4a] border border-line rounded-[15px_15px_15px_5px]"
               }`}
             >
-              {/* Sender name for group chats */}
-              {!isOwn && !isDeleted && (
-                <div className="font-semibold text-[11px] text-[var(--pencil-teal)] mb-0.5">
-                  {username}
-                </div>
-              )}
-
               {/* Reply Quote in bubble */}
               {parentMessage && !isDeleted && (
-                <div className="mb-1.5 rounded-[var(--radius-sketch-sm)] border-l-2 border-[var(--pencil-teal)] bg-paper/60 px-2 py-1 text-[11px]">
-                  <span className="font-semibold text-[var(--pencil-teal)]">
+                <div className="mb-1.5 rounded-[var(--radius-sketch-sm)] border-l-[3px] border-l-[hsl(var(--quote-hue)_48%_33%)] dark:border-l-[hsl(var(--quote-hue)_62%_72%)] bg-surface dark:bg-[#152430] px-2.5 py-1.5 text-xs">
+                  <span className="font-semibold text-ink">
                     @{parentMessage.username}:
                   </span>{" "}
                   <span className="text-ink-muted truncate">
@@ -867,11 +926,7 @@ function MessageBubble({
               {message && <div>{message}</div>}
 
               {/* Timestamp & Status */}
-              <div
-                className={`mt-1 flex items-center gap-1 text-[10px] text-ink-subtle ${
-                  isOwn ? "justify-end" : "justify-start"
-                }`}
-              >
+              <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-ink-muted tabular-nums">
                 <span>{timestamp}</span>
                 {isOwn && (
                   <span>

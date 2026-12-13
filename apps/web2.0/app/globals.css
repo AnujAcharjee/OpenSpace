@@ -298,6 +298,19 @@ html.dark body {
   background: var(--ink-subtle);
 }
 
+.dark .chat-dashboard {
+  --paper: #192733;
+  --paper-subtle: #22323f;
+  --surface: #1c2b37;
+  --surface-hover: #2c4050;
+  --line: #304454;
+  --ink-muted: #becbd6;
+}
+
+.chat-dashboard .scrollbar-ultra-thin {
+  scrollbar-color: color-mix(in srgb, var(--ink-subtle) 43%, transparent) transparent;
+}
+
 /* Hide scrollbars cleanly */
 .no-scrollbar,
 .scrollbar-none {
