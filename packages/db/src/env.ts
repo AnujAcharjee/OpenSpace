@@ -19,7 +19,7 @@ function validateAndGetDatabaseUrl(): string {
       );
     }
 
-    return 'postgresql://postgres:postgres@localhost:5432/collab';
+    return 'postgresql://postgres:password@localhost:5432/openspace';
   }
 
   return url;

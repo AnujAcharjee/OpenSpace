@@ -7,6 +7,6 @@ export default defineConfig({
     path: 'prisma/migrations',
   },
   datasource: {
-    url: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/collab',
+    url: process.env.DATABASE_URL || 'postgresql://postgres:password@localhost:5432/openspace',
   },
 });
