@@ -5,6 +5,6 @@
     "outDir": "dist",
     "strictNullChecks": true
   },
-  "include": ["src", "generated"],
+  "include": ["src", "generated", "prisma.config.ts"],
   "exclude": ["node_modules", "dist"]
 }
