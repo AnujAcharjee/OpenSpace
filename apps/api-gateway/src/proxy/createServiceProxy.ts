@@ -4,11 +4,12 @@ import type { ClientRequest, IncomingMessage, ServerResponse } from 'http';
 import type { Socket } from 'node:net';
 
 import { env } from '../lib/env.js';
-import { roundRobin } from './roundRobin.js';
+import { roundRobin, type TargetPicker } from './roundRobin.js';
 import { logger } from '../lib/logger.js';
 
 type ServiceProxyOptions = {
   urls: string[];
+  picker?: TargetPicker;
   targetPath?: string;
   internalSecret?: string;
   ws?: boolean;
@@ -16,11 +17,12 @@ type ServiceProxyOptions = {
 
 export function createServiceProxy({
   urls,
+  picker,
   targetPath,
   internalSecret,
   ws,
 }: ServiceProxyOptions) {
-  const pickTarget = roundRobin(urls);
+  const pickTarget = picker ?? roundRobin(urls);
   const selectedTargets = new WeakMap<object, string>();
 
   return createProxyMiddleware({

@@ -12,6 +12,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { rateLimit } from './middleware/rateLimit.js';
 import { authenticateRequest } from './middleware/authenticateRequest.js';
 import { createServiceProxy } from './proxy/createServiceProxy.js';
+import { roundRobin, startReadinessPoller } from './proxy/roundRobin.js';
 import { createWsUpgradeHandler } from './proxy/wsUpgradeHandler.js';
 import { getApiServiceUrls, getWsServiceUrls } from './proxy/targets.js';
 
@@ -28,6 +29,9 @@ const wsServiceUrls = (() => {
   }
 })();
 
+const apiPicker = roundRobin(apiServiceUrls);
+const wsPicker = wsServiceUrls.length ? roundRobin(wsServiceUrls) : null;
+
 const app = express();
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
@@ -40,7 +44,7 @@ app.get('/health', (_req, res) => {
 
 app.get(
   '/api/v1/health',
-  createServiceProxy({ urls: apiServiceUrls, targetPath: '/health' }),
+  createServiceProxy({ urls: apiServiceUrls, picker: apiPicker, targetPath: '/health' }),
 );
 
 app.get('/ready', async (_req, res) => {
@@ -56,28 +60,28 @@ app.get('/ready', async (_req, res) => {
 app.use(
   '/api/v1/auth',
   rateLimit({ windowMs: 60_000, max: 120, bucket: 'auth', failOpen: false }),
-  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, picker: apiPicker, internalSecret }),
 );
 
 app.use(
   '/api/v1/users',
   rateLimit({ windowMs: 60_000, max: 300, bucket: 'users', failOpen: true }),
   authenticateRequest,
-  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, picker: apiPicker, internalSecret }),
 );
 
 app.use(
   '/api/v1/rooms',
   rateLimit({ windowMs: 60_000, max: 300, bucket: 'rooms', failOpen: true }),
   authenticateRequest,
-  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, picker: apiPicker, internalSecret }),
 );
 
 app.use(
   '/api/v1/chat',
   rateLimit({ windowMs: 60_000, max: 600, bucket: 'chat', failOpen: true }),
   authenticateRequest,
-  createServiceProxy({ urls: apiServiceUrls, internalSecret }),
+  createServiceProxy({ urls: apiServiceUrls, picker: apiPicker, internalSecret }),
 );
 
 app.use(errorHandler);
@@ -95,8 +99,13 @@ const server = app.listen(PORT, () => {
   );
 });
 
-if (wsServiceUrls.length) {
-  const wsProxy = createServiceProxy({ urls: wsServiceUrls, internalSecret, ws: true });
+if (wsPicker) {
+  const wsProxy = createServiceProxy({
+    urls: wsServiceUrls,
+    picker: wsPicker,
+    internalSecret,
+    ws: true,
+  });
   server.on(
     'upgrade',
     createWsUpgradeHandler({
@@ -104,4 +113,14 @@ if (wsServiceUrls.length) {
       wsProxy,
     }),
   );
+}
+
+const stopReadinessPoller = startReadinessPoller(
+  wsPicker ? [apiPicker, wsPicker] : [apiPicker],
+);
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    stopReadinessPoller();
+  });
 }
