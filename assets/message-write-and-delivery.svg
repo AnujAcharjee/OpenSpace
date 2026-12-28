@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 284" role="img" aria-labelledby="title description">
+  <title id="title">Message write and WebSocket delivery</title>
+  <desc id="description">The browser sends a mutation to the Core API. PostgreSQL commits the message and RoomEvent together. An outbox worker publishes the event to Redis, which forwards it to the WebSocket service for live delivery.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8">
+      <path d="M0 0L8 4L0 8Z" fill="#25313b"/>
+    </marker>
+  </defs>
+  <rect width="920" height="284" fill="#f8fafc" rx="14"/>
+  <g fill="white" stroke="#25313b" stroke-width="2">
+    <rect x="35" y="36" width="190" height="64" rx="10"/>
+    <rect x="339" y="36" width="210" height="64" rx="10"/>
+    <rect x="665" y="36" width="220" height="64" rx="10" fill="#e9eff4"/>
+    <rect x="35" y="184" width="190" height="64" rx="10"/>
+    <rect x="339" y="184" width="210" height="64" rx="10" fill="#e9eff4"/>
+    <rect x="665" y="184" width="220" height="64" rx="10"/>
+  </g>
+  <g stroke="#25313b" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M225 68H338"/>
+    <path d="M549 68H664"/>
+    <path d="M775 100V183"/>
+    <path d="M665 216H550"/>
+    <path d="M339 216H226"/>
+    <path d="M130 184V101"/>
+  </g>
+  <g fill="#17212a" font-family="system-ui, sans-serif" font-size="22" font-weight="650" text-anchor="middle">
+    <text x="130" y="75">Browser</text>
+    <text x="444" y="75">Core API</text>
+    <text x="775" y="63">PostgreSQL</text>
+    <text x="130" y="223">WebSockets</text>
+    <text x="444" y="223">Redis Pub/Sub</text>
+    <text x="775" y="223">Outbox worker</text>
+  </g>
+  <g fill="#394957" font-family="system-ui, sans-serif" font-size="16" text-anchor="middle">
+    <text x="282" y="57">Send</text>
+    <text x="607" y="57">Commit</text>
+    <text x="775" y="86">Message + RoomEvent</text>
+    <text x="837" y="146">Claim event</text>
+    <text x="607" y="205">Publish</text>
+    <text x="282" y="205">Fan out</text>
+    <text x="174" y="146">Live event</text>
+  </g>
+</svg>

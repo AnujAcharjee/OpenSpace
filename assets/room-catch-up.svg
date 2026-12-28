@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 508" role="img" aria-labelledby="title description">
+  <title id="title">Active-room reconnect and catch-up</title>
+  <desc id="description">Room open, reconnect, a detected gap, tab return, or the timer starts catch-up for the visible active room. Confirm the subscription when needed and buffer live events during sync. Replay through a fixed sequence for a valid cursor, or replace cached state and cursor from a snapshot. Merge buffered events in order and catch up again if a gap remains.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path d="M0 0L7 3.5L0 7Z" fill="#344655"/>
+    </marker>
+    <style>
+      .box { fill: white; stroke: #344655; stroke-width: 1.6; }
+      .flow { fill: none; stroke: #344655; stroke-width: 1.8; stroke-linejoin: round; marker-end: url(#arrow); }
+      .live { stroke-dasharray: 6 5; }
+      .heading, .detail { font-family: system-ui, sans-serif; text-anchor: middle; }
+      .heading { fill: #182632; font-size: 20px; font-weight: 700; }
+      .detail { fill: #334858; font-size: 15px; }
+    </style>
+  </defs>
+  <rect width="900" height="508" rx="14" fill="#f7f9fb"/>
+
+  <rect class="box" x="109" y="22" width="682" height="59" rx="10"/>
+  <rect class="box" x="192" y="110" width="324" height="64" rx="10"/>
+  <path class="box" d="M354 202L449 241L354 280L259 241Z" style="fill:#e9eff4"/>
+  <rect class="box" x="29" y="309" width="252" height="64" rx="10"/>
+  <rect class="box" x="426" y="309" width="252" height="64" rx="10"/>
+  <rect class="box" x="666" y="183" width="204" height="78" rx="10" style="fill:#e8f2f1"/>
+  <rect class="box" x="197" y="409" width="314" height="73" rx="10" style="fill:#e8f2f1"/>
+
+  <path class="flow" d="M354 81V109"/>
+  <path class="flow" d="M354 174V201"/>
+  <path class="flow" d="M259 241H155V308"/>
+  <path class="flow" d="M449 241H552V308"/>
+  <path class="flow" d="M155 373V394H280V408"/>
+  <path class="flow" d="M552 373V394H427V408"/>
+  <path class="flow live" d="M516 142H768V182"/>
+  <path class="flow live" d="M768 261V446H512"/>
+
+  <text class="heading" x="450" y="46">Catch up the visible active room</text>
+  <text class="detail" x="450" y="67">Room opens · Reconnect · Gap · Tab returns · 30–45 s timer</text>
+  <text class="heading" x="354" y="137">Confirm WS subscription</text>
+  <text class="detail" x="354" y="159">On room open or reconnect</text>
+  <text class="heading" x="354" y="248">Cursor?</text>
+  <text class="detail" x="199" y="230">Valid</text>
+  <text class="detail" x="552" y="230">Missing or expired</text>
+  <text class="heading" x="155" y="336">Replay events</text>
+  <text class="detail" x="155" y="358">Page to a fixed sequence</text>
+  <text class="heading" x="552" y="336">Load room snapshot</text>
+  <text class="detail" x="552" y="358">Replace cached state and cursor</text>
+  <text class="heading" x="768" y="215">Buffer live events</text>
+  <text class="detail" x="768" y="238">While HTTP sync runs</text>
+  <text class="heading" x="354" y="436">Merge by sequence</text>
+  <text class="detail" x="354" y="459">Drop duplicates · Catch up again on a gap</text>
+</svg>
