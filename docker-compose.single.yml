@@ -1,0 +1,12 @@
+name: app
+
+services:
+  caddy:
+    environment:
+      WS_UPSTREAM: ws:3002
+    depends_on:
+      - ws
+  ws:
+    ports: !reset []
+    networks: !override
+      - openspace_net

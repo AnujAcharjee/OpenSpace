@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Quality checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @repo/db exec prisma generate
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Configure web build
+        run: cp apps/web/.env.example apps/web/.env
+
+      - name: Build
+        run: pnpm build
+
+      - name: Check types
+        run: pnpm check-types
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Validate Compose and Caddy
+        run: |
+          docker compose --env-file .env.production.example -f docker-compose.api.yml config --quiet
+          docker compose --env-file .env.production.example -f docker-compose.ws.yml config --quiet
+          docker compose --env-file .env.production.example -f docker-compose.api.yml -f docker-compose.ws.yml -f docker-compose.single.yml config --quiet
+          docker compose --env-file .env.production.example -f docker-compose.api.yml -f docker-compose.ws.yml -f docker-compose.single.yml run --rm --no-deps --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
