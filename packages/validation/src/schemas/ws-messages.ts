@@ -32,6 +32,7 @@ export const roomDeletedPayloadSchema = z.object({
 });
 
 export const messageDeletedPayloadSchema = z.object({
+  sequence: z.string().regex(/^\d{1,19}$/).optional(),
   messageId: z.string().uuid({ message: 'messageId must be a valid UUID' }),
   roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
 });

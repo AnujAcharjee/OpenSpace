@@ -58,6 +58,7 @@ export const chatMessageSchema = z.object({
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
 export const chatMessagePayloadSchema = charMessageBaseSchema.extend({
+  sequence: z.string().regex(/^\d{1,19}$/).optional(),
   id: uuidSchema('Message id must be a valid uuid'),
   createdAt: isoDatetimeSchema('Created at must be a valid ISO datetime'),
 });

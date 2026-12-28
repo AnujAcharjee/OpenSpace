@@ -85,6 +85,7 @@ interface MessagesState {
   messages: Record<string, RoomMessage[]>
   addMessage: (roomId: string, msg: RoomMessage) => void
   setMessages: (roomId: string, msgs: RoomMessage[]) => void
+  replaceRoomSnapshot: (roomId: string, msgs: RoomMessage[]) => void
   removeMessage: (roomId: string, messageId: string) => void
   replaceMessage: (roomId: string, oldMessageId: string, newMessage: RoomMessage) => void
   updateMessageStatus: (roomId: string, messageId: string, status: "sending" | "sent" | "failed") => void
@@ -368,6 +369,13 @@ const createMessagesSlice: StateCreator<AppState, [], [], MessagesState> = (set)
         },
       }
     }),
+  replaceRoomSnapshot: (roomId, msgs) =>
+    set((state) => ({
+      messages: {
+        ...state.messages,
+        [roomId]: mergeRoomMessages(msgs, (state.messages[roomId] ?? []).filter((message) => message.status === "sending" || message.status === "failed")),
+      },
+    })),
   removeMessage: (roomId, messageId) =>
     set((state) => {
       const currentMessages = state.messages[roomId] ?? []
@@ -382,7 +390,9 @@ const createMessagesSlice: StateCreator<AppState, [], [], MessagesState> = (set)
                   text: undefined,
                   attachments: undefined,
                 }
-              : msg
+              : msg.parent?.id === messageId
+                ? { ...msg, parent: { id: messageId, isDeleted: true } }
+                : msg
           ),
         },
       }

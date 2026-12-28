@@ -15,12 +15,14 @@ import { webEnv } from "@/constants/env"
 
 const wsUrl: string = webEnv.NEXT_PUBLIC_WS_SRV_URL
 type WsTicketUser = IssueTicketRequest["body"]
+type WsListener = (type: string, payload: unknown) => boolean | void
 
 class Ws {
   #ws: WebSocket | null = null
   #maxReconnectAttempts: number = 20
   #reconnectAttempts: number = 0
   #reconnectTimeout = 10_000
+  #listeners = new Set<WsListener>()
 
   constructor() {}
 
@@ -77,6 +79,7 @@ class Ws {
 
     this.#ws.onopen = () => {
       this.#reconnectAttempts = 0
+      this.#listeners.forEach((listener) => listener("open", null))
     }
 
     this.#ws.onmessage = (event) => {
@@ -84,6 +87,7 @@ class Ws {
         const data: WsMessage = JSON.parse(event.data)
         const { type, payload } = data
 
+        if ([...this.#listeners].some((listener) => listener(type, payload))) return
         const handler = handlers[type]
         if (handler) handler(payload)
       } catch (error) {
@@ -97,6 +101,7 @@ class Ws {
 
     this.#ws.onclose = (event) => {
       this.#ws = null
+      this.#listeners.forEach((listener) => listener("close", null))
 
       if (event.code !== 1000) {
         this.#reconnect(user)
@@ -108,6 +113,11 @@ class Ws {
     if (this.#ws && this.isOpen()) {
       this.#ws.send(JSON.stringify(data))
     }
+  }
+
+  listen(listener: WsListener) {
+    this.#listeners.add(listener)
+    return () => { this.#listeners.delete(listener) }
   }
 
   joinRoom(roomId: string) {

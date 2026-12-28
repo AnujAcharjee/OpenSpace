@@ -76,13 +76,14 @@ export { useRoomPermissions }
 
 // ─── useMessages ────────────────────────────────────────────────────────────
 
+import { syncActiveRoom } from "@/ws/roomSync"
+
 function useMessages(room: RoomRecord | null, userId: string | undefined) {
   const roomId = room?.id ?? null
-  const setMessages = useAppStore((s) => s.setMessages)
   const roomMessages = useAppStore((s) =>
     roomId ? (s.messages[roomId] ?? EMPTY_ROOM_MESSAGES) : EMPTY_ROOM_MESSAGES
   )
-  const { fetchMessages } = useMessage()
+  const cursors = useRef(new Map<string, string>())
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
@@ -100,64 +101,31 @@ function useMessages(room: RoomRecord | null, userId: string | undefined) {
       return
     }
 
-    wsClient.joinRoom(roomId)
-    const controller = new AbortController()
-    let isCancelled = false
+    const key = JSON.stringify([userId, roomId])
+    const cached = useAppStore.getState().messages[roomId]
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reflect the start of the room request.
+    setIsLoading(!cached?.length)
+    setLoadError(null)
 
-    const safetyTimer = setTimeout(() => {
-      if (!isCancelled) {
-        controller.abort()
+    return syncActiveRoom({
+      roomId,
+      cursor: cached ? cursors.current.get(key) : undefined,
+      onCursor: (cursor) => { cursors.current.set(key, cursor) },
+      onSnapshot: (messages) => {
+        useAppStore.getState().replaceRoomSnapshot(roomId, messages.map(toRoomMessage))
+      },
+      onResult: (error) => {
         setIsLoading(false)
-        setLoadError((prev) => prev ?? "Request timed out while loading messages.")
-      }
-    }, 9000)
-
-    const load = async () => {
-      const cached = useAppStore.getState().messages[roomId]
-      setLoadError(null)
-      if (!cached || cached.length === 0) {
-        setIsLoading(true)
-      } else {
-        setIsLoading(false)
-      }
-
-      try {
-        const history = await fetchMessages(
-          roomId,
-          userId || "",
-          100,
-          controller.signal
-        )
-        if (!isCancelled) {
-          setMessages(roomId, history.map(toRoomMessage))
+        if (!error) {
           setLoadError(null)
+          return
         }
-      } catch (error) {
-        if (axios.isCancel(error) || isCancelled) return
-
-        const message = axios.isAxiosError(error)
-          ? (error.response?.data?.error ??
-            error.response?.data?.message ??
-            (error.code === "ECONNABORTED"
-              ? "Loading messages timed out. Please try again."
-              : "Unable to load messages"))
-          : "Unable to load messages"
-
-        setLoadError(message)
-        toast.error(message, toastOptions)
-      } finally {
-        clearTimeout(safetyTimer)
-        if (!isCancelled) setIsLoading(false)
-      }
-    }
-
-    void load()
-    return () => {
-      isCancelled = true
-      clearTimeout(safetyTimer)
-      controller.abort()
-    }
-  }, [roomId, userId, reloadToken, fetchMessages, setMessages])
+        if (!useAppStore.getState().messages[roomId]?.length) {
+          setLoadError("Unable to sync messages. Please try again.")
+        }
+      },
+    })
+  }, [roomId, userId, reloadToken])
 
   return { roomMessages, isLoading, loadError, retryLoadMessages, messagesEndRef }
 }

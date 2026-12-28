@@ -1,6 +1,7 @@
 import {
   chatMessagePayloadSchema,
   messageDeletedPayloadSchema,
+  messageUpdatedPayloadSchema,
   notificationPayloadSchema,
   roomMemberRemovedPayloadSchema,
   roomJoinedPayloadSchema,
@@ -34,6 +35,10 @@ export const handlers: Record<string, (payload: unknown) => void> = {
       const { removeMessage } = useAppStore.getState()
       removeMessage(data.roomId, data.messageId)
     } catch {}
+  },
+  message_updated: (payload) => {
+    const parsed = messageUpdatedPayloadSchema.safeParse(payload)
+    if (parsed.success) useAppStore.getState().addMessage(parsed.data.roomId, parsed.data)
   },
   notification: (payload) => {
     try {

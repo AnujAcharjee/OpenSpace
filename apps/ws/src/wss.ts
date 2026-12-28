@@ -348,7 +348,9 @@ export async function startWebSocketServer(): Promise<WebSocketServer> {
             if (raw.type === 'join_room' && typeof raw.roomId === 'string' && raw.roomId.trim()) {
               const roomId = raw.roomId.trim();
               const joined = await subscriptionManager.authorizeAndJoinRoom(ws, roomId);
-              if (!joined) {
+              if (joined && ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'room_subscribed', payload: { roomId } }));
+              } else if (!joined) {
                 logger.warn({ userId: ws.user?.id, roomId }, 'Rejected unauthorized WS join_room attempt');
                 if (ws.readyState === 1) {
                   ws.send(
