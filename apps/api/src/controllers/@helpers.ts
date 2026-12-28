@@ -103,17 +103,19 @@ export function toChatMessageRecord(
     type: message.type,
     userId: message.userId,
     roomId: message.roomId,
-    text: message.text || undefined,
-    attachments: message.attachments
-      ? typeof message.attachments === 'string'
-        ? message.attachments
+    text: message.isDeleted ? undefined : message.text || undefined,
+    attachments:
+      !message.isDeleted && message.attachments ?
+        typeof message.attachments === 'string' ?
+          message.attachments
         : JSON.stringify(message.attachments)
       : undefined,
     parentId: message.parentId ?? undefined,
-    parent: message.parent
-      ? {
+    parent:
+      message.parent ?
+        {
           id: message.parent.id,
-          text: message.parent.text || undefined,
+          text: message.parent.isDeleted ? undefined : message.parent.text || undefined,
           senderUsername: message.parent.user?.username ?? 'Unknown',
           isDeleted: message.parent.isDeleted,
         }

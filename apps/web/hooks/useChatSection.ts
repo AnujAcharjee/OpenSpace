@@ -338,6 +338,7 @@ function useSendMessage(
         updateRoomLastMessage(roomId, toRoomPreviewMessage(optimisticMessage))
 
         const confirmedMessage = await createMessage({
+          clientMessageId,
           roomId,
           sender: userId,
           type: "TEXT",

@@ -40,6 +40,7 @@ const createMessageBodySchema = charMessageBaseSchema
   .partial({ sender: true })
   .extend({
     type: messageTypeSchema.optional(),
+    clientMessageId: uuidSchema('Client message id must be a valid uuid').optional(),
   })
   .superRefine((body, ctx) => {
     if (body.text === undefined && body.attachments === undefined) {

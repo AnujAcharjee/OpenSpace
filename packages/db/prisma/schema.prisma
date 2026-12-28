@@ -26,21 +26,24 @@ enum RoomMemberRole {
 }
 
 model ChatMessage {
-  id          String        @id
-  type        MessageType   @default(TEXT)
-  parentId    String?
-  userId      String
-  roomId      String
-  text        String
-  attachments Json?
-  isDeleted   Boolean       @default(false)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  parent      ChatMessage?  @relation("ChatMessageToChatMessage", fields: [parentId], references: [id])
-  replies     ChatMessage[] @relation("ChatMessageToChatMessage")
-  chatRoom    ChatRoom      @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientMessageId    String?       @db.Uuid
+  requestFingerprint String?
+  id                 String        @id
+  type               MessageType   @default(TEXT)
+  parentId           String?
+  userId             String
+  roomId             String
+  text               String
+  attachments        Json?
+  isDeleted          Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  parent             ChatMessage?  @relation("ChatMessageToChatMessage", fields: [parentId], references: [id])
+  replies            ChatMessage[] @relation("ChatMessageToChatMessage")
+  chatRoom           ChatRoom      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([roomId, userId, clientMessageId])
   @@index([parentId])
   @@index([roomId, createdAt])
   @@index([userId])

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
+import { createHash } from 'node:crypto';
 
 const {
   mockIsUserInRoom,
@@ -69,6 +70,36 @@ describe('api message controllers', () => {
   });
 
   describe('createMessage', () => {
+    it.each([
+      ['hello', 200],
+      ['different message', 409],
+    ])('handles a reused send ID for %s without publishing again', async (text, status) => {
+      const clientMessageId = '00000000-0000-4000-8000-000000000001';
+      const requestFingerprint = createHash('sha256')
+        .update(JSON.stringify(['hello', null, null, 'TEXT']))
+        .digest('hex');
+      mockIsUserInRoom.mockResolvedValue(true);
+      mockChatMessageCreate.mockRejectedValueOnce(
+        Object.assign(new Error('unique constraint'), { code: 'P2002' }),
+      );
+      mockChatMessageFindUnique.mockResolvedValueOnce({ id: 'saved-id', text: 'edited', requestFingerprint });
+      if (status === 200) mockToChatMessageRecord.mockReturnValueOnce({ id: 'saved-id', text: 'edited' });
+      const res = createMockRes();
+
+      await createMessage(
+        { user: { id: 'user-1' }, body: { roomId: 'room-1', text, clientMessageId } } as Request,
+        res,
+      );
+
+      expect(res.status).toHaveBeenCalledWith(status);
+      if (status === 200)
+        expect(res.json).toHaveBeenCalledWith({
+          success: true,
+          data: { message: { id: 'saved-id', text: 'edited' } },
+        });
+      expect(mockRedisPublish).not.toHaveBeenCalled();
+    });
+
     it('returns 401 when req.user.id is missing', async () => {
       const req = { body: { text: 'hi', roomId: 'room-1' } } as Request;
       const res = createMockRes();

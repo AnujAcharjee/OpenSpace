@@ -79,7 +79,7 @@ export const useMessage = () => {
 
   const createMessage = useCallback(
     async (payload: CreateMessageInput["body"]) => {
-      const res = await axios.post<CreateMessageResponse>(
+      const send = () => axios.post<CreateMessageResponse>(
         `${chatApiUrl}/messages`,
         payload,
         {
@@ -87,6 +87,14 @@ export const useMessage = () => {
           timeout: 10000,
         }
       )
+
+      const res = await send().catch((error: unknown) => {
+        if (!payload.clientMessageId || !axios.isAxiosError(error) || axios.isCancel(error)) {
+          throw error
+        }
+        if (error.response && ![502, 503, 504].includes(error.response.status)) throw error
+        return send()
+      })
 
       const message = res.data.data?.message
 
