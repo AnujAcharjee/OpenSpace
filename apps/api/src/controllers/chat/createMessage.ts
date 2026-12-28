@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { CreateMessageInput } from '@repo/validation';
 import { createHash } from 'node:crypto';
@@ -97,7 +98,8 @@ export const createMessage = async (req: Request, res: Response) => {
 
     try {
       const roomChannel = `room:${messageRecord.roomId}`;
-      await redis.publish(
+      await publishLegacyMessage(
+        redis,
         roomChannel,
         JSON.stringify({
           type: 'chat_message',

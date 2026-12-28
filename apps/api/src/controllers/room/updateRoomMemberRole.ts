@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { UpdateRoomMemberRoleRequest } from '@repo/validation';
 import { v4 as uuidv4 } from 'uuid';
@@ -33,8 +34,7 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
   }
 
   const actorMember = room.members.find((m) => m.userId === actorUserId);
-  const isActorSuperAdmin =
-    actorMember?.role === RoomMemberRole.OWNER || room.creatorId === actorUserId;
+  const isActorSuperAdmin = actorMember?.role === RoomMemberRole.OWNER || room.creatorId === actorUserId;
   const isActorAdmin = actorMember?.role === RoomMemberRole.ADMIN;
 
   if (!isActorSuperAdmin && !isActorAdmin) {
@@ -51,17 +51,12 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
     throw new AppError('Cannot modify your own role directly', 400);
   }
 
-  const targetRawName =
-    targetMember.user?.username || targetMember.user?.name || 'A user';
-  const targetCleanUsername = targetRawName.startsWith('@')
-    ? targetRawName.slice(1)
-    : targetRawName;
+  const targetRawName = targetMember.user?.username || targetMember.user?.name || 'A user';
+  const targetCleanUsername = targetRawName.startsWith('@') ? targetRawName.slice(1) : targetRawName;
 
   const actorRawName =
     actorMember?.user?.username || actorMember?.user?.name || req.user?.username || 'Previous Super Admin';
-  const actorCleanUsername = actorRawName.startsWith('@')
-    ? actorRawName.slice(1)
-    : actorRawName;
+  const actorCleanUsername = actorRawName.startsWith('@') ? actorRawName.slice(1) : actorRawName;
 
   let systemMessageText = '';
 
@@ -81,14 +76,14 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
         where: { id: targetMember.id },
         data: { role: RoomMemberRole.OWNER },
       }),
-      ...(actorMember
-        ? [
-            prisma.chatRoomMember.update({
-              where: { id: actorMember.id },
-              data: { role: RoomMemberRole.ADMIN },
-            }),
-          ]
-        : []),
+      ...(actorMember ?
+        [
+          prisma.chatRoomMember.update({
+            where: { id: actorMember.id },
+            data: { role: RoomMemberRole.ADMIN },
+          }),
+        ]
+      : []),
       prisma.chatRoom.update({
         where: { id: roomId },
         data: { creatorId: targetMember.userId, updatedAt: new Date() },
@@ -183,7 +178,8 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
 
     // 2. Broadcast system message in room chat
     if (systemMessageText) {
-      await redis.publish(
+      await publishLegacyMessage(
+        redis,
         `room:${roomId}`,
         JSON.stringify({
           type: 'chat_message',

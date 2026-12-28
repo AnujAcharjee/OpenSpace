@@ -39,7 +39,7 @@ The client sends `POST /api/v1/chat/messages`. The API validates the request and
 2. **Atomic room events.** In one PostgreSQL transaction, the API applies the message create, edit, or delete, increments a per-room counter, and appends a `RoomEvent`. Each event has a unique `(roomId, sequence)`, event type, and message ID. The same path covers system messages that appear in chat history. Create and edit events carry the fields needed to apply the change. Delete events carry a content-free tombstone. Replay, live delivery, and snapshots use the same tombstone for deleted content, including quoted parents. The per-room counter and event row commit together, so a rolled-back write leaves no sequence gap. The API acknowledges the write after commit.
 3. **Retryable publishing.** The `RoomEvent` row doubles as the outbox record. A worker claims due rows with short leases, publishes to `room:{roomId}`, and records `publishedAt` when Redis accepts the event. Failed publishes retry with backoff. A worker crash between publication and recording success can deliver the same event again. The client deduplicates by room sequence.
 
-I run the worker as a separate process using the API image so it can scale independently and have its own health checks. I track the oldest unpublished event, retries, replay latency and volume, snapshot resets, and retention lag.
+I run the [outbox worker](apps/api/src/outbox.ts) as a separate process using the API image so it can scale independently and have its own health check. Locally, `pnpm dev` starts both the API and the worker. In production, the API Compose file starts the worker and enables outbox publication. `ROOM_EVENT_RETENTION_DAYS` overrides the default retention window.
 
 ### Reconnect and catch-up
 
@@ -89,6 +89,8 @@ My verification checklist covers lost HTTP responses, Redis downtime, WebSocket 
 | `ChatMessage`    | Author, room, content, attachment metadata, optional parent reply, and soft-delete state. A room and creation-time index supports history queries. |
 
 See the [Prisma schema](packages/db/prisma/schema.prisma) and [versioned migrations](packages/db/prisma/migrations).
+
+I capture `RoomEvent` rows in a PostgreSQL trigger so regular writes and bulk system-message inserts share the same transaction guarantee. Each room's replay watermark tracks the highest pruned sequence.
 
 ## Runtime and deployment
 

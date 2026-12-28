@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { AddRoomMembersRequest as AddRoomMembersInput } from '@repo/validation';
 import crypto from 'crypto';
@@ -133,7 +134,8 @@ export const addRoomMembers = async (req: Request, res: Response) => {
             },
           }),
         );
-        pipeline.publish(
+        publishLegacyMessage(
+          pipeline,
           `room:${roomId}`,
           JSON.stringify({
             type: 'chat_message',

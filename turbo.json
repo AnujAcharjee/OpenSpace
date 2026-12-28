@@ -2,6 +2,9 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
   "globalEnv": [
+    "ROOM_EVENT_OUTBOX",
+    "ROOM_EVENT_RETENTION_DAYS",
+    "OUTBOX_PORT",
     "PORT",
     "GRPC_PORT",
     "NODE_ENV",
@@ -37,15 +40,7 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [
-        ".next/**", 
-        "!.next/cache/**",
-        "dist/**",
-        "generated/**",
-        "*.js",
-        "*.d.ts",
-        "google/**"
-      ]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**", "generated/**", "*.js", "*.d.ts", "google/**"]
     },
     "lint": {
       "dependsOn": ["^lint"]
@@ -54,6 +49,10 @@
       "dependsOn": ["^build"]
     },
     "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "dev:outbox": {
       "cache": false,
       "persistent": true
     }

@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { DeleteMessageInput } from '@repo/validation';
 import { prisma } from '@repo/db';
@@ -63,7 +64,8 @@ export const deleteMessage = async (req: Request, res: Response) => {
 
     try {
       const roomChannel = `room:${updated.roomId}`;
-      await redis.publish(
+      await publishLegacyMessage(
+        redis,
         roomChannel,
         JSON.stringify({
           type: 'message_deleted',

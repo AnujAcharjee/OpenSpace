@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { LeaveRoomRequest as LeaveRoomInput } from '@repo/validation';
 import { v4 as uuidv4 } from 'uuid';
@@ -39,8 +40,7 @@ export const leaveRoom = async (req: Request, res: Response) => {
   }
 
   // Super Admin protection: cannot leave if other members remain without transferring Super Admin
-  const isSuperAdmin =
-    existingMember.role === RoomMemberRole.OWNER || room.creatorId === userId;
+  const isSuperAdmin = existingMember.role === RoomMemberRole.OWNER || room.creatorId === userId;
   const otherMembers = room.members.filter((member) => member.userId !== userId);
 
   if (isSuperAdmin && otherMembers.length > 0) {
@@ -55,10 +55,7 @@ export const leaveRoom = async (req: Request, res: Response) => {
     where: { id: existingMember.id },
   });
 
-  const username = (existingMember.user?.username || existingMember.user?.name || 'A user').replace(
-    /^@/,
-    '',
-  );
+  const username = (existingMember.user?.username || existingMember.user?.name || 'A user').replace(/^@/, '');
   await publishMembershipRemoval({ roomId, removedUserId: userId, removedUsername: username });
 
   const updatedRoom = await prisma.chatRoom.findUnique({
@@ -92,7 +89,8 @@ export const leaveRoom = async (req: Request, res: Response) => {
   }
 
   try {
-    await redis.publish(
+    await publishLegacyMessage(
+      redis,
       `room:${roomId}`,
       JSON.stringify({
         type: 'chat_message',

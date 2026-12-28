@@ -5,9 +5,9 @@
   "license": "MIT",
   "scripts": {
     "build": "turbo run build",
-    "dev": "cross-env ENV_TARGET=local turbo run dev",
-    "dev:local": "cross-env ENV_TARGET=local turbo run dev",
-    "dev:cloud": "cross-env ENV_TARGET=cloud turbo run dev",
+    "dev": "cross-env ENV_TARGET=local ROOM_EVENT_OUTBOX=true turbo run dev dev:outbox",
+    "dev:local": "pnpm dev",
+    "dev:cloud": "cross-env ENV_TARGET=cloud ROOM_EVENT_OUTBOX=true turbo run dev dev:outbox",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",

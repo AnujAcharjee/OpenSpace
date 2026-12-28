@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { EditMessageTextInput } from '@repo/validation';
 import { prisma } from '@repo/db';
@@ -69,7 +70,8 @@ export const editMessageText = async (req: Request, res: Response) => {
     const messageRecord = toChatMessageRecord(updated);
 
     try {
-      await redis.publish(
+      await publishLegacyMessage(
+        redis,
         `room:${messageRecord.roomId}`,
         JSON.stringify({
           type: 'message_updated',

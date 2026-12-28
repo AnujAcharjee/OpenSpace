@@ -1,3 +1,4 @@
+import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { RemoveRoomMemberRequest as RemoveRoomMemberInput } from '@repo/validation';
 import { v4 as uuidv4 } from 'uuid';
@@ -69,9 +70,10 @@ export const removeRoomMember = async (req: Request, res: Response) => {
     throw error;
   }
 
-  const removedUsername = (
-    removedMember.user?.username || removedMember.user?.name || 'A user'
-  ).replace(/^@/, '');
+  const removedUsername = (removedMember.user?.username || removedMember.user?.name || 'A user').replace(
+    /^@/,
+    '',
+  );
   await publishMembershipRemoval({ roomId, removedUserId: removedMember.userId, removedUsername });
 
   const room = await prisma.chatRoom.findUnique({
@@ -110,7 +112,8 @@ export const removeRoomMember = async (req: Request, res: Response) => {
     }
 
     try {
-      await redis.publish(
+      await publishLegacyMessage(
+        redis,
         `room:${roomId}`,
         JSON.stringify({
           type: 'chat_message',

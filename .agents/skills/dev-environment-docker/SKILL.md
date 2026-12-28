@@ -67,6 +67,7 @@ Turbo will boot:
 
 - `project/apps/web` (Next.js with Turbopack)
 - `project/apps/api`
+- `project/apps/api/src/outbox.ts` (separate worker using the API image in production)
 - `project/apps/ws`
 
 ---
