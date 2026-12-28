@@ -9,9 +9,9 @@ x-logging: &default-logging
 
 services:
   # ─── Realtime WebSocket Service (:3002, private bind only) ─────────────────
-  ws-service:
+  ws:
     <<: *default-logging
-    image: anuj304/openspace:ws-service
+    image: anuj304/openspace:ws
     container_name: openspace_ws_service
     restart: unless-stopped
     ports:
@@ -23,6 +23,8 @@ services:
       - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
       - REDIS_URL=${REDIS_URL:?Set REDIS_URL}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?Set GATEWAY_INTERNAL_SECRET}
+      - WEB_APP_URL=${WEB_APP_URL:?Set WEB_APP_URL}
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
       - INSTANCE_NAME=${INSTANCE_NAME:-ws-node-1}
     networks:
       - openspace_realtime_net

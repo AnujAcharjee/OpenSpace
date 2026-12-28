@@ -19,66 +19,35 @@ services:
     environment:
       - API_DOMAIN=${API_DOMAIN:-localhost}
       - ACME_EMAIL=${ACME_EMAIL:-admin@example.com}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?Set GATEWAY_INTERNAL_SECRET}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - api-gateway
-    networks:
-      - openspace_net
-
-  # ─── API Gateway Service (:3005) ───────────────────────────────────────────
-  api-gateway:
-    <<: *default-logging
-    image: anuj304/openspace:api-gateway
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        APP_NAME: api-gateway
-    container_name: openspace_api_gateway
-    restart: unless-stopped
-    environment:
-      - NODE_ENV=production
-      - PORT=3005
-      - API_SERVICE_URL=http://api-service:3001
-      - WS_SERVICE_URL=ws://ws-service:3002
-      - REDIS_URL=${REDIS_URL:?Set REDIS_URL}
-      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET}
-      - WEB_APP_URL=${WEB_APP_URL:?Set WEB_APP_URL}
-      - CORS_ORIGINS=${CORS_ORIGINS:-}
-      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?Set GATEWAY_INTERNAL_SECRET}
-      - ACCESS_TOKEN_COOKIE_NAME=${ACCESS_TOKEN_COOKIE_NAME:-accessToken}
-      - PRAMAAN_CLIENT_ID=${PRAMAAN_CLIENT_ID:?Set PRAMAAN_CLIENT_ID}
-      - PRAMAAN_SERVER_URL=${PRAMAAN_SERVER_URL:?Set PRAMAAN_SERVER_URL}
-    depends_on:
-      - api-service
-      - ws-service
+      - api
     networks:
       - openspace_net
 
   # ─── Core API Service (:3001) ──────────────────────────────────────────────
-  api-service:
+  api:
     <<: *default-logging
-    image: anuj304/openspace:api-service
+    image: anuj304/openspace:api
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        APP_NAME: api-service
+        APP_NAME: api
     container_name: openspace_api_service
     restart: unless-stopped
     environment:
       - NODE_ENV=production
       - PORT=3001
-      - API_SERVICE_URL=http://api-service:3001
       - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
       - REDIS_URL=${REDIS_URL:?Set REDIS_URL}
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET}
       - WEB_APP_URL=${WEB_APP_URL:?Set WEB_APP_URL}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
-      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?Set GATEWAY_INTERNAL_SECRET}
       - ACCESS_TOKEN_COOKIE_NAME=${ACCESS_TOKEN_COOKIE_NAME:-accessToken}
       - COOKIE_DOMAIN=${COOKIE_DOMAIN:-}
       - COOKIE_SAME_SITE=${COOKIE_SAME_SITE:-lax}
@@ -89,19 +58,19 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - GOOGLE_CALLBACK_URL=${GOOGLE_CALLBACK_URL:-}
-      - API_GATEWAY_URL=${API_GATEWAY_URL:-http://api-gateway:3005}
+      - API_GATEWAY_URL=${API_GATEWAY_URL:-http://api:3001}
     networks:
       - openspace_net
 
   # ─── WebSocket Service (:3002) ─────────────────────────────────────────────
-  ws-service:
+  ws:
     <<: *default-logging
-    image: anuj304/openspace:ws-service
+    image: anuj304/openspace:ws
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        APP_NAME: ws-service
+        APP_NAME: ws
     container_name: openspace_ws_service
     restart: unless-stopped
     environment:
@@ -110,6 +79,8 @@ services:
       - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
       - REDIS_URL=${REDIS_URL:?Set REDIS_URL}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?Set GATEWAY_INTERNAL_SECRET}
+      - WEB_APP_URL=${WEB_APP_URL:?Set WEB_APP_URL}
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
       - INSTANCE_NAME=${INSTANCE_NAME:-ws-node-1}
     networks:
       - openspace_net

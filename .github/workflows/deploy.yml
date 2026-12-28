@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths-ignore:
-      - 'apps/web2.0/**'
+      - 'apps/web/**'
       - '**/*.md'
       - '**/*.svg'
       - '**/*.png'
@@ -53,7 +53,7 @@ jobs:
         run: pnpm --filter @repo/db exec prisma generate
 
       - name: Build & Type Check
-        run: pnpm turbo run build check-types --filter=!web2.0
+        run: pnpm turbo run build check-types --filter=!web
 
       - name: Run Automated Tests
         run: pnpm test
@@ -75,9 +75,8 @@ jobs:
       fail-fast: false
       matrix:
         service:
-          - api-gateway
-          - api-service
-          - ws-service
+          - api
+          - ws
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

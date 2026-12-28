@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseApiEnv, parseGatewayEnv, parseWsEnv } from '../index.js';
+import { parseApiEnv, parseWsEnv } from '../index.js';
 
 const infrastructure = {
   NODE_ENV: 'production',
@@ -19,18 +19,11 @@ const web = {
 const database = { DATABASE_URL: 'postgresql://postgres:password@postgres/openspace' };
 
 describe('service environment', () => {
-  it('starts the gateway without a database URL or OAuth client secret', () => {
-    const env = parseGatewayEnv({ ...web, PORT: '3005', API_SERVICE_URL: 'http://api-service:3001' });
-    expect(env.PORT).toBe(3005);
-    expect(env).not.toHaveProperty('DATABASE_URL');
-    expect(env).not.toHaveProperty('PRAMAAN_CLIENT_SECRET');
-  });
-
   it('starts the WebSocket service with datastore and internal gateway credentials', () => {
-    const env = parseWsEnv({ ...infrastructure, ...database, PORT: '3002' });
+    const env = parseWsEnv({ ...infrastructure, ...database, WEB_APP_URL: web.WEB_APP_URL, PORT: '3002' });
     expect(env.PORT).toBe(3002);
     expect(env).not.toHaveProperty('JWT_SECRET');
-    expect(env).not.toHaveProperty('WEB_APP_URL');
+    expect(env.WEB_APP_URL).toBe(web.WEB_APP_URL);
   });
 
   it('requires the API to supply its database and OAuth callback settings', () => {

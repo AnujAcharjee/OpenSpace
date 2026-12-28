@@ -8,12 +8,12 @@ OpenSpace is a distributed, distraction-free real-time messaging application for
 
 OpenSpace is structured as a **pnpm + Turborepo** monorepo separating an API gateway, a message-persisting Core API, and dedicated WebSocket delivery servers:
 
-![OpenSpace Architecture Flow](./assets/architecture-flow.jpg)
+See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries and request flows.
 
-- **`apps/web2.0`** — Next.js 16 mobile-first web app with Tailwind CSS, Zustand, and Cloudinary media uploads.
-- **`apps/api-gateway`** — Single reverse proxy entry point managing route dispatching, JWT verification, atomic Redis rate limiting, Origin/upgrade checks, health-aware round-robin balancing, and CORS.
-- **`apps/api-service`** — Consolidated stateless REST API handling Pramaan & Google OAuth, users, direct & group rooms (with privacy & topics), memberships, and synchronous PostgreSQL message persistence + Redis Pub/Sub fan-out.
-- **`apps/ws-service`** — High-concurrency WebSocket delivery server handling ticket-authenticated connections, room subscription reference counting, TTL-backed presence, and typing indicators.
+- **`apps/web`** — Next.js 16 mobile-first web app with Tailwind CSS, Zustand, and Cloudinary media uploads.
+- **Caddy** provides public TLS ingress and routes REST and WebSocket traffic to separate services.
+- **`apps/api`** — Stateless REST API with session verification and Redis rate limits, handling Pramaan & Google OAuth, users, direct & group rooms (with privacy & topics), memberships, and synchronous PostgreSQL message persistence + Redis Pub/Sub fan-out.
+- **`apps/ws`** — High-concurrency WebSocket delivery server handling ticket-authenticated connections, room subscription reference counting, TTL-backed presence, and typing indicators.
 - **`packages/@repo/db`** — Prisma schema & versioned migrations with PostgreSQL (`ChatRoom`, `ChatRoomMember`, `ChatMessage`, `User`).
 - **`packages/@repo/validation`** — Shared Zod validation schemas and TypeScript types across services and frontend.
 - **`packages/@repo/auth` & `@repo/redis` & `@repo/env`** — Shared JWT/OIDC verification, resilient Redis client wrappers, and strict environment validation.
@@ -22,7 +22,7 @@ OpenSpace is structured as a **pnpm + Turborepo** monorepo separating an API gat
 
 ## Benchmarks & Failover Verification
 
-Verified using [scripts/benchmark-chat.cjs](file:///d:/Products/OpenSpace/project/scripts/benchmark-chat.cjs) against live PostgreSQL, Redis, `api-gateway`, `api-service`, and `ws-service` nodes:
+Historical results from the previous gateway topology, measured with [scripts/benchmark-chat.cjs](scripts/benchmark-chat.cjs):
 
 - **Burst Fan-Out Load Test**: Load-tested **100 concurrent WebSocket clients** at a **20 msg/sec** burst, delivering **33,000 fan-out events** with all **500 messages** verified in PostgreSQL.
 - **Two-Node WebSocket Failover**: Verified two-node WebSocket failover under load, reconnecting all **50 affected clients** in **2.48s (p95)** while preserving outage messages through the history API.
@@ -58,11 +58,11 @@ node scripts/benchmark-chat.cjs --failover
 ```bash
 pnpm install
 cp .env.dev.example .env.dev
-cp apps/web2.0/.env.example apps/web2.0/.env
+cp apps/web/.env.example apps/web/.env
 ```
 
-The frontend connects to WebSockets through the API gateway at `ws://localhost:3005/ws`.
-Set `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` and `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` in `apps/web2.0/.env` for uploads. The frontend uses a Cloudinary cloud name and unsigned upload preset.
+In development, the frontend connects directly to the API at `http://localhost:3005` and to WebSockets at `ws://localhost:3002/ws`. In production, Caddy serves both routes on the public API hostname.
+Set `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` and `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` in `apps/web/.env` for uploads. The frontend uses a Cloudinary cloud name and unsigned upload preset.
 
 ### 2. Database
 

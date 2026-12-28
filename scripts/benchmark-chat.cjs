@@ -5,7 +5,7 @@ const { createServer } = require('node:net');
 const fs = require('node:fs'),
   path = require('node:path'),
   os = require('node:os');
-const { WebSocket } = require('../apps/ws-service/node_modules/ws');
+const { WebSocket } = require('../apps/ws/node_modules/ws');
 
 // Run from the repository with: node scripts/benchmark-chat.cjs [--failover]
 // Requires Node 22, the workspace dependencies, pnpm, and Docker.
@@ -43,15 +43,9 @@ const env = {
   CALLBACK_URL: base + '/api/v1/auth/pramaan/callback',
   WEB_APP_URL: origin,
   API_GATEWAY_URL: base,
-  API_SERVICE_URL: 'http://127.0.0.1:13001',
-  WS_SERVICE_URLS: wsPorts.map((port) => `ws://127.0.0.1:${port}`).join(','),
   ACCESS_TOKEN_COOKIE_NAME: 'accessToken',
 };
-const services = [
-  ['api-service', 13001],
-  ...wsPorts.map((port) => ['ws-service', port]),
-  ['api-gateway', 13005],
-];
+const services = [['api', 13005], ...wsPorts.map((port) => ['ws', port])];
 const children = [];
 const containers = [];
 let recentLogs = '';
@@ -115,7 +109,7 @@ async function setup() {
   };
   command('pnpm', ['--filter', '@repo/db', 'db:prod:migrate'], packageOptions);
   command('pnpm', ['--filter', '@repo/db', 'db:generate'], packageOptions);
-  command('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=!web2.0', '--ui=stream'], packageOptions);
+  command('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=!web', '--ui=stream'], packageOptions);
 
   for (const [app, port] of services) {
     const child = spawn(process.execPath, [`apps/${app}/dist/index.js`], {
@@ -189,11 +183,12 @@ async function waitFor(check, timeout) {
   }
   return false;
 }
-async function connect(person, index) {
+async function connect(person, index, port = wsPorts[index % wsPorts.length]) {
   const issued = await api(person.cookie, '/users/ws-ticket', {});
   if (issued.status !== 200) throw new Error('Ticket endpoint returned ' + issued.status);
-  const socket = new WebSocket('ws://127.0.0.1:13005/ws?ticket=' + issued.payload.ticket, {
+  const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws?ticket=' + issued.payload.ticket, {
     origin,
+    headers: { 'x-gateway-secret': env.GATEWAY_INTERNAL_SECRET },
     handshakeTimeout: 5000,
   });
   sockets.push(socket);
@@ -292,7 +287,7 @@ async function stage(name, rate, seconds, destination) {
       0.95,
     ),
     open_sockets_after_stage: sockets.filter((s) => s.readyState === WebSocket.OPEN).length,
-    remaining_gateway_chat_quota: samples.at(-1).quota,
+    remaining_api_chat_quota: samples.at(-1).quota,
   };
   console.log(JSON.stringify(result));
   return { accepted, result };
@@ -303,7 +298,7 @@ async function reconnect(person, index) {
     // Mirror the browser client's 2s, 4s, 8s, then capped retry delay.
     await sleep(Math.min(1000 * 2 ** attempt, 10000));
     try {
-      const socket = await connect(person, index);
+      const socket = await connect(person, index, survivingNodePort);
       return { index, openedAt: performance.now(), socket, attempt };
     } catch {
       // Each attempt requests a fresh WebSocket ticket.

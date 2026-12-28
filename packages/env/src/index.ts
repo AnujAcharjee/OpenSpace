@@ -35,15 +35,12 @@ export function initEnv(options: InitEnvOptions = {}): void {
 
   // Target precedence: explicit options.target -> process.env.ENV_TARGET -> production fallback
   const isCloudTarget =
-    options.target === 'cloud' ||
-    process.env.ENV_TARGET === 'cloud' ||
-    process.env.NODE_ENV === 'production';
+    options.target === 'cloud' || process.env.ENV_TARGET === 'cloud' || process.env.NODE_ENV === 'production';
 
   // 1. If explicit custom ENV_FILE is given (e.g. ENV_FILE=.env.staging)
   if (process.env.ENV_FILE) {
-    const customPath = path.isAbsolute(process.env.ENV_FILE)
-      ? process.env.ENV_FILE
-      : path.join(rootDir, process.env.ENV_FILE);
+    const customPath =
+      path.isAbsolute(process.env.ENV_FILE) ? process.env.ENV_FILE : path.join(rootDir, process.env.ENV_FILE);
     if (fs.existsSync(customPath)) {
       dotenv.config({ path: customPath, override: true });
       isInitialized = true;
@@ -56,11 +53,7 @@ export function initEnv(options: InitEnvOptions = {}): void {
 
   if (isCloudTarget) {
     // Cloud / Production mode (Neon DB & Upstash Redis)
-    const prodFiles = [
-      '.env.production',
-      '.env.prod',
-      '.env',
-    ];
+    const prodFiles = ['.env.production', '.env.prod', '.env'];
     for (const file of prodFiles) {
       const rootProdFile = path.join(rootDir, file);
       if (fs.existsSync(rootProdFile)) {
@@ -70,12 +63,7 @@ export function initEnv(options: InitEnvOptions = {}): void {
     }
   } else {
     // Local Docker mode (default in dev: localhost:5432 & localhost:6379)
-    const devFiles = [
-      '.env.dev',
-      '.env.development',
-      '.env.local',
-      '.env.development.local',
-    ];
+    const devFiles = ['.env.dev', '.env.development', '.env.local', '.env.development.local'];
 
     let loadedDev = false;
     for (const file of devFiles) {
@@ -147,7 +135,6 @@ const serviceEnvSchema = z.object({
   ),
 
   REDIS_URL: nonEmptyString,
-  GATEWAY_INTERNAL_SECRET: nonEmptyString,
 });
 
 const webServiceEnvSchema = serviceEnvSchema.extend({
@@ -159,26 +146,14 @@ const webServiceEnvSchema = serviceEnvSchema.extend({
   CORS_ORIGINS: optionalNonEmptyString,
 });
 
-const gatewayEnvSchema = webServiceEnvSchema.extend({
-  API_GATEWAY_URL: optionalUrl,
-  API_SERVICE_URL: optionalUrl,
-  API_SERVICE_URLS: optionalNonEmptyString,
-  HTTP_SERVICE_URL: optionalUrl,
-  HTTP_SERVICE_URLS: optionalNonEmptyString,
-  WS_SERVICE_URL: optionalUrl,
-  WS_SERVICE_URLS: optionalNonEmptyString,
-});
-
 const apiEnvSchema = webServiceEnvSchema.extend({
   DATABASE_URL: nonEmptyString,
   COOKIE_DOMAIN: optionalNonEmptyString,
   COOKIE_SAME_SITE: z.preprocess(
     (value) =>
-      typeof value === 'string' && value.trim() === ''
-        ? undefined
-        : typeof value === 'string'
-          ? value.trim().toLowerCase()
-          : value,
+      typeof value === 'string' && value.trim() === '' ? undefined
+      : typeof value === 'string' ? value.trim().toLowerCase()
+      : value,
     z.enum(['lax', 'strict', 'none']).optional(),
   ),
 
@@ -196,11 +171,18 @@ const apiEnvSchema = webServiceEnvSchema.extend({
 
 const wsEnvSchema = serviceEnvSchema.extend({
   DATABASE_URL: nonEmptyString,
+  GATEWAY_INTERNAL_SECRET: nonEmptyString,
+  WEB_APP_URL: z.string().trim().url(),
+  CORS_ORIGINS: optionalNonEmptyString,
   WS_SERVICE_URL: optionalUrl,
   INSTANCE_NAME: optionalNonEmptyString,
 });
 
-function parseEnv<T extends z.ZodTypeAny>(schema: T, service: string, rawEnv: NodeJS.ProcessEnv): z.output<T> {
+function parseEnv<T extends z.ZodTypeAny>(
+  schema: T,
+  service: string,
+  rawEnv: NodeJS.ProcessEnv,
+): z.output<T> {
   const result = schema.safeParse(rawEnv);
   if (!result.success) {
     const details = result.error.issues
@@ -211,9 +193,8 @@ function parseEnv<T extends z.ZodTypeAny>(schema: T, service: string, rawEnv: No
   return result.data;
 }
 
-export const parseGatewayEnv = (rawEnv = process.env) => parseEnv(gatewayEnvSchema, 'api-gateway', rawEnv);
-export const parseApiEnv = (rawEnv = process.env) => parseEnv(apiEnvSchema, 'api-service', rawEnv);
-export const parseWsEnv = (rawEnv = process.env) => parseEnv(wsEnvSchema, 'ws-service', rawEnv);
+export const parseApiEnv = (rawEnv = process.env) => parseEnv(apiEnvSchema, 'api', rawEnv);
+export const parseWsEnv = (rawEnv = process.env) => parseEnv(wsEnvSchema, 'ws', rawEnv);
 
 export function resolveServicePort(port: number | undefined, serviceUrl?: string): number {
   if (port) return port;
@@ -227,6 +208,9 @@ export function resolveServicePort(port: number | undefined, serviceUrl?: string
 }
 
 export function getAllowedCorsOrigins(webAppUrl: string, corsOrigins = ''): string[] {
-  const configured = corsOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
+  const configured = corsOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   return Array.from(new Set([webAppUrl, ...configured]));
 }

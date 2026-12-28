@@ -10,24 +10,33 @@
 {$API_DOMAIN:localhost} {
     header -Alt-Svc
 
-    # Proxy all traffic to API Gateway container
-    reverse_proxy api-gateway:3005 {
-        # Enable streaming and WebSocket support
-        flush_interval -1
+    handle /ws {
+        reverse_proxy {$WS_UPSTREAM:ws:3002} {
+            header_up X-Gateway-Secret {env.GATEWAY_INTERNAL_SECRET}
+            health_uri /ready
+            health_interval 10s
+            health_timeout 3s
+            fail_duration 15s
+        }
+    }
 
-        # Active health check against api-gateway liveness
-        health_uri /health
-        health_interval 10s
-        health_timeout 3s
-
-        # Passive failure detection on transient 5xx / connection errors
-        fail_duration 15s
-        max_fails 3
+    handle {
+        reverse_proxy api:3001 {
+            health_uri /ready
+            health_interval 10s
+            health_timeout 3s
+            fail_duration 15s
+        }
     }
 
     # Logging
     log {
         output stdout
-        format console
+        format filter {
+            request>uri query {
+                delete ticket
+            }
+            wrap console
+        }
     }
 }
