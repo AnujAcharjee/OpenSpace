@@ -2,7 +2,7 @@
 
 ## Git and production safety
 
-Require explicit user authorization for commits, pushes, deployments, and production database migrations. Before committing, pass lint, type checks, tests, and applicable formatting and build checks. Read the [Git and deployment rule](.agents/rules/deploy-and-commit-safety.md) for Git or production operations and the [backend workflow](.github/workflows/deploy.yml) for deployment triggers and path filters.
+Require explicit user authorization for commits, pushes, deployments, and production database migrations. Before committing, pass lint, type checks, tests, and applicable formatting and build checks. Read the [Git and deployment rule](.agents/rules/deploy-and-commit-safety.md) for Git or production operations and the [image publishing](.github/workflows/publish-images.yml) and [deployment](.github/workflows/deploy.yml) workflows for release triggers.
 
 ## Task references
 

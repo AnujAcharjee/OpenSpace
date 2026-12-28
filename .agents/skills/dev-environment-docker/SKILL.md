@@ -20,11 +20,11 @@ Copy the template files into place:
 
 ```bash
 # In project root (cd project)
-cp .env.example .env
+cp .env.dev.example .env.dev
 cp apps/web/.env.example apps/web/.env
 ```
 
-Ensure `project/.env` contains:
+Ensure `project/.env.dev` contains:
 
 ```env
 DATABASE_URL=postgresql://postgres:password@localhost:5432/openspace
@@ -73,7 +73,7 @@ Turbo will boot:
 
 ## 2. Local and production routing
 
-Use [.env.dev.example](../../../.env.dev.example) for local ports. Production Caddy routes REST and WebSockets separately. Inspect [full Compose](../../../docker-compose.full.yml), [API host Compose](../../../docker-compose.ec2-api.yml), and [WebSocket host Compose](../../../docker-compose.ec2-ws.yml) for topology and variables.
+Use [.env.dev.example](../../../.env.dev.example) for local ports. Production Caddy routes REST and WebSockets separately. Inspect [single-host override](../../../docker-compose.single.yml), [API host Compose](../../../docker-compose.api.yml), and [WebSocket host Compose](../../../docker-compose.ws.yml) for topology and variables.
 
 ## 3. Managing Docker Dev Infrastructure
 
@@ -96,11 +96,11 @@ The root `project/Dockerfile` is parameterized using the `APP_NAME` build argume
 docker build -t openspace:api --build-arg APP_NAME=api .
 ```
 
-To build and run the complete production stack:
+To run the complete production stack from published images:
 
 ```bash
 # From project/
-docker compose up -d --build
+docker compose --env-file .env.production -f docker-compose.api.yml -f docker-compose.ws.yml -f docker-compose.single.yml up -d --wait
 ```
 
 ### Key Production Docker Characteristics:

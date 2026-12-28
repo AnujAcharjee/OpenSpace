@@ -13,7 +13,7 @@ description: Strict safety rule requiring explicit user confirmation before comm
 ## 1. Git Commit & Push Restrictions
 
 1. **Explicit User Instruction Only**:
-   - Only execute `git commit`, `git push`, `git tag`, or stash/rebase operations when the user **explicitly asks** to commit or push (e.g., *"commit these changes"*, *"commit and push"*, *"make a commit"*).
+   - Only execute `git commit`, `git push`, `git tag`, or stash/rebase operations when the user **explicitly asks** to commit or push (e.g., _"commit these changes"_, _"commit and push"_, _"make a commit"_).
    - If the user has not explicitly requested a commit, do **NOT** commit changes at the end of a task or implementation turn.
 
 2. **Pre-Commit Confirmation & Transparency**:
@@ -37,8 +37,8 @@ description: Strict safety rule requiring explicit user confirmation before comm
    - When a commit changes service boundaries, ports, or core workflows (e.g., merging services or retiring workers), update the affected `.agents/skills/*/SKILL.md` files in the same or follow-up commit so agent instructions stay accurate.
 
 6. **Commit Message Deployment Flags**:
-   - **Default (`main` push)**: Runs tests and builds/pushes Docker images (`anuj304/openspace:<service>`), skipping EC2 deploy.
-   - **Deploy to EC2**: Include `[deploy]` or `[deploy-ec2]` (only when explicitly requested by the user).
+   - **Default (`main` push)**: Runs tests and builds/pushes Docker images (`anuj304/openspace:<service>`), through the image publishing workflow.
+   - **Deploy to EC2**: With explicit user authorization, dispatch the Deploy Backend workflow using the full commit SHA of a published API and WebSocket image pair.
    - **Skip Docker Build & Push**: Include `[skip deploy]`, `[skip-deploy]`, `[no deploy]`, or `[skip cd]`.
    - **Skip Entire CI/CD**: Include `[skip ci]` or `[ci skip]`.
 
