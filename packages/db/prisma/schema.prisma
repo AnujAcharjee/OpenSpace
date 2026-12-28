@@ -50,24 +50,43 @@ model ChatMessage {
 }
 
 model ChatRoom {
-  id          String           @id
-  type        RoomType         @default(DIRECT)
-  name        String?          @db.VarChar(100)
-  description String?          @db.VarChar(255)
-  avatarUrl   String?
-  isPrivate   Boolean          @default(false)
-  topics      String[]         @default([])
-  creatorId   String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  messages    ChatMessage[]
-  creator     User?            @relation(fields: [creatorId], references: [id])
-  members     ChatRoomMember[]
+  id              String           @id
+  type            RoomType         @default(DIRECT)
+  name            String?          @db.VarChar(100)
+  description     String?          @db.VarChar(255)
+  avatarUrl       String?
+  isPrivate       Boolean          @default(false)
+  topics          String[]         @default([])
+  creatorId       String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  messages        ChatMessage[]
+  creator         User?            @relation(fields: [creatorId], references: [id])
+  members         ChatRoomMember[]
+  eventSequence   BigInt           @default(0)
+  replayWatermark BigInt           @default(0)
+  events          RoomEvent[]
 
   @@index([type])
   @@index([type, isPrivate])
   @@index([name])
   @@index([updatedAt])
+}
+
+model RoomEvent {
+  roomId        String
+  sequence      BigInt
+  messageId     String
+  type          String
+  payload       Json
+  publishedAt   DateTime?
+  nextAttemptAt DateTime  @default(now())
+  attempts      Int       @default(0)
+  leaseId       String?   @db.Uuid
+  room          ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, sequence])
+  @@index([publishedAt, nextAttemptAt])
 }
 
 model ChatRoomMember {

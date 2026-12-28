@@ -11,6 +11,7 @@ import { editMessageText } from '../controllers/chat/editMessageText.js';
 import { getRoomMessages } from '../controllers/chat/getRoomMessages.js';
 import { validateRequest } from '../middleware/validation.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { getRoomEvents, getRoomSnapshot } from '../controllers/chat/syncRoom.js';
 
 export const chatRouter: Router = Router();
 
@@ -19,3 +20,5 @@ chatRouter.patch('/messages/:id/text', validateRequest(editMessageTextSchema), a
 chatRouter.delete('/messages/:id', validateRequest(deleteMessageSchema), asyncHandler(deleteMessage));
 chatRouter.get('/rooms/:roomId/messages', validateRequest(getRoomMessagesSchema), asyncHandler(getRoomMessages));
 chatRouter.get('/rooms/:roomId/history', validateRequest(getRoomMessagesSchema), asyncHandler(getRoomMessages));
+chatRouter.get('/rooms/:roomId/events', asyncHandler(getRoomEvents));
+chatRouter.get('/rooms/:roomId/snapshot', asyncHandler(getRoomSnapshot));
