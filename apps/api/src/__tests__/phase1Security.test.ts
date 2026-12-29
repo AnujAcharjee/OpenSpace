@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 
-const {
-  mockRedis,
-  mockPrisma,
-  mockAuth,
-  mockPramaan,
-} = vi.hoisted(() => ({
+const { mockRedis, mockPrisma, mockAuth, mockPramaan } = vi.hoisted(() => ({
   mockRedis: {
     getdel: vi.fn(),
     sadd: vi.fn().mockResolvedValue(1),
@@ -55,27 +50,34 @@ vi.mock('../lib/env.js', () => ({
   env: { NODE_ENV: 'test', WEB_APP_URL: 'http://localhost:3000' },
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-  Prisma: {
-    PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
-      code: string;
-      constructor(message: string, { code }: { code: string }) {
-        super(message);
-        this.code = code;
-      }
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8(mockPrisma),
+    Prisma: {
+      PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+        code: string;
+        constructor(message: string, { code }: { code: string }) {
+          super(message);
+          this.code = code;
+        }
+      },
     },
-  },
-  RoomMemberRole: {
-    OWNER: 'OWNER',
-    ADMIN: 'ADMIN',
-    MEMBER: 'MEMBER',
-  },
-  MessageType: {
-    TEXT: 'TEXT',
-    SYSTEM: 'SYSTEM',
-  },
-}));
+    RoomMemberRole: {
+      OWNER: 'OWNER',
+      ADMIN: 'ADMIN',
+      MEMBER: 'MEMBER',
+    },
+    MessageType: {
+      TEXT: 'TEXT',
+      SYSTEM: 'SYSTEM',
+    },
+  };
+});
 
 vi.mock('../lib/logger.js', () => ({
   logger: {
@@ -197,15 +199,16 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
         { user: { id: 'u-1' }, params: { id: 'u-2' }, query: {} } as unknown as Request,
         resOther,
       );
-      expect((resOther.json as ReturnType<typeof vi.fn>).mock.calls[0]![0].data.user).not.toHaveProperty('email');
+      expect((resOther.json as ReturnType<typeof vi.fn>).mock.calls[0]![0].data.user).not.toHaveProperty(
+        'email',
+      );
 
       mockPrisma.user.findFirst.mockResolvedValueOnce({ ...dbUser, id: 'u-1', email: 'me@example.com' });
       const resSelf = createMockRes();
-      await getUser(
-        { user: { id: 'u-1' }, params: { id: 'u-1' }, query: {} } as unknown as Request,
-        resSelf,
+      await getUser({ user: { id: 'u-1' }, params: { id: 'u-1' }, query: {} } as unknown as Request, resSelf);
+      expect((resSelf.json as ReturnType<typeof vi.fn>).mock.calls[0]![0].data.user.email).toBe(
+        'me@example.com',
       );
-      expect((resSelf.json as ReturnType<typeof vi.fn>).mock.calls[0]![0].data.user.email).toBe('me@example.com');
     });
   });
 
@@ -232,7 +235,9 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
         createdAt: now,
         updatedAt: now,
         creator: null,
-        members: [{ id: 'm1', roomId: 'room-1', userId: 'member-1', role: 'MEMBER', createdAt: now, user: null }],
+        members: [
+          { id: 'm1', roomId: 'room-1', userId: 'member-1', role: 'MEMBER', createdAt: now, user: null },
+        ],
       });
 
       await expect(
@@ -243,10 +248,7 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
       ).rejects.toMatchObject({ statusCode: 403 });
 
       const resMember = createMockRes();
-      await getRoom(
-        { user: { id: 'member-1' }, params: { id: 'room-1' } } as unknown as Request,
-        resMember,
-      );
+      await getRoom({ user: { id: 'member-1' }, params: { id: 'room-1' } } as unknown as Request, resMember);
       expect(resMember.status).toHaveBeenCalledWith(200);
     });
   });
@@ -274,7 +276,11 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
       });
       await expect(
         addRoomMembers(
-          { user: { id: 'u-1' }, params: { id: 'grp-1' }, body: { usernames: ['bob'] } } as unknown as Request,
+          {
+            user: { id: 'u-1' },
+            params: { id: 'grp-1' },
+            body: { usernames: ['bob'] },
+          } as unknown as Request,
           createMockRes(),
         ),
       ).rejects.toMatchObject({ statusCode: 403 });
@@ -307,7 +313,11 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
 
       const resAdmin = createMockRes();
       await addRoomMembers(
-        { user: { id: 'admin-1' }, params: { id: 'grp-1' }, body: { usernames: ['bob'] } } as unknown as Request,
+        {
+          user: { id: 'admin-1' },
+          params: { id: 'grp-1' },
+          body: { usernames: ['bob'] },
+        } as unknown as Request,
         resAdmin,
       );
       expect(resAdmin.status).toHaveBeenCalledWith(201);
@@ -358,7 +368,12 @@ describe('Phase 1 security & authorization fixes (http-service)', () => {
   describe('errorHandler sanitization', () => {
     it('hides raw error messages for unexpected 500 errors and preserves AppError messages', () => {
       const res500 = createMockRes();
-      errorHandler(new Error('SELECT * FROM secret_table failed'), {} as Request, res500, vi.fn() as NextFunction);
+      errorHandler(
+        new Error('SELECT * FROM secret_table failed'),
+        {} as Request,
+        res500,
+        vi.fn() as NextFunction,
+      );
       expect(res500.status).toHaveBeenCalledWith(500);
       expect(res500.json).toHaveBeenCalledWith({ success: false, error: 'Internal Server Error' });
 

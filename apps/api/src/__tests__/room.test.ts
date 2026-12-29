@@ -47,28 +47,35 @@ vi.mock('../lib/redis.js', () => ({
   redis: mockRedis,
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-  Prisma: {
-    PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
-      code: string;
-      constructor(message: string, { code }: { code: string }) {
-        super(message);
-        this.code = code;
-      }
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8(mockPrisma),
+    Prisma: {
+      PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+        code: string;
+        constructor(message: string, { code }: { code: string }) {
+          super(message);
+          this.code = code;
+        }
+      },
     },
-  },
-  RoomMemberRole: {
-    MEMBER: 'MEMBER',
-    ADMIN: 'ADMIN',
-    OWNER: 'OWNER',
-  },
-  MessageType: {
-    TEXT: 'TEXT',
-    SYSTEM: 'SYSTEM',
-    MEDIA: 'MEDIA',
-  },
-}));
+    RoomMemberRole: {
+      MEMBER: 'MEMBER',
+      ADMIN: 'ADMIN',
+      OWNER: 'OWNER',
+    },
+    MessageType: {
+      TEXT: 'TEXT',
+      SYSTEM: 'SYSTEM',
+      MEDIA: 'MEDIA',
+    },
+  };
+});
 
 vi.mock('../../utils/logger.js', () => ({
   logger: {
@@ -158,7 +165,10 @@ describe('HTTP Service - Room Management (1-to-1 and Groups)', () => {
           success: true,
           data: expect.objectContaining({
             rooms: expect.arrayContaining([
-              expect.objectContaining({ id: 'a0000000-0000-0000-0000-000000000001', name: 'Engineering Team' }),
+              expect.objectContaining({
+                id: 'a0000000-0000-0000-0000-000000000001',
+                name: 'Engineering Team',
+              }),
             ]),
           }),
         }),

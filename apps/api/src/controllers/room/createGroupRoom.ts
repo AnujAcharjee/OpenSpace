@@ -1,3 +1,4 @@
+import { and } from '@repo/db';
 import type { Request, Response } from 'express';
 import type { CreateGroupRoomInput } from '@repo/validation';
 import crypto from 'crypto';
@@ -22,9 +23,7 @@ export const createGroupRoom = async (req: Request, res: Response) => {
   }
 
   // Resolve additional members by usernames
-  const cleanUsernames = memberUsernames
-    .map((u) => u.trim().replace(/^@+/, ''))
-    .filter(Boolean);
+  const cleanUsernames = memberUsernames.map((u) => u.trim().replace(/^@+/, '')).filter(Boolean);
 
   let initialMembers: Array<{ id: string; userId: string; role: RoomMemberRole }> = [
     {
@@ -35,18 +34,11 @@ export const createGroupRoom = async (req: Request, res: Response) => {
   ];
 
   if (cleanUsernames.length > 0) {
-    const matchedUsers = await prisma.user.findMany({
-      where: {
-        username: {
-          in: cleanUsernames,
-          mode: 'insensitive',
-        },
-        id: {
-          not: currentUserId,
-        },
-      },
-      select: { id: true },
-    });
+    const matchedUsers = await prisma.orm.public.User.where((row) =>
+      and(row.username.in(cleanUsernames), row.id.neq(currentUserId)),
+    )
+      .select('id')
+      .all();
 
     const additionalMembers = matchedUsers.map((u) => ({
       id: crypto.randomUUID(),
@@ -59,8 +51,9 @@ export const createGroupRoom = async (req: Request, res: Response) => {
 
   const roomId = crypto.randomUUID();
 
-  const newRoom = await prisma.chatRoom.create({
-    data: {
+  const newRoom = await prisma.orm.public.ChatRoom.include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .create({
       id: roomId,
       type: 'GROUP',
       name: name.trim(),
@@ -70,19 +63,8 @@ export const createGroupRoom = async (req: Request, res: Response) => {
       topics: [...new Set(topics.map((t) => t.trim()).filter(Boolean))],
       creatorId: currentUserId,
       updatedAt: new Date(),
-      members: {
-        create: initialMembers,
-      },
-    },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+      members: (related) => related.create(initialMembers),
+    });
 
   const roomRecord = toRoomRecord(newRoom);
   const allMemberUserIds = initialMembers.map((m) => m.userId);
@@ -92,20 +74,18 @@ export const createGroupRoom = async (req: Request, res: Response) => {
     await redis.expire(`room:${roomId}:members`, 86400);
 
     // Create system message for group creation
-    const creatorUser = await prisma.user.findUnique({ where: { id: currentUserId } });
+    const creatorUser = await prisma.orm.public.User.whereUnique({ id: currentUserId }).first();
     const creatorName = creatorUser?.username || 'Admin';
     const systemMsgId = crypto.randomUUID();
     const systemText = `@${creatorName} created the group "${name.trim()}"`;
 
-    await prisma.chatMessage.create({
-      data: {
-        id: systemMsgId,
-        roomId,
-        userId: currentUserId,
-        type: MessageType.SYSTEM,
-        text: systemText,
-        updatedAt: new Date(),
-      },
+    await prisma.orm.public.ChatMessage.create({
+      id: systemMsgId,
+      roomId,
+      userId: currentUserId,
+      type: MessageType.SYSTEM,
+      text: systemText,
+      updatedAt: new Date(),
     });
 
     const joinPayload = JSON.stringify({

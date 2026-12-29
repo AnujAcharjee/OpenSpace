@@ -12,13 +12,20 @@ vi.mock('../lib/redis.js', () => ({
   },
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: {
-    user: {
-      findUnique: mockUserFindUnique,
-    },
-  },
-}));
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8({
+      user: {
+        findUnique: mockUserFindUnique,
+      },
+    }),
+  };
+});
 
 import { issueTicket } from '../controllers/user/issueTicket.js';
 

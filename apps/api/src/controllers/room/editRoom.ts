@@ -1,6 +1,7 @@
+import { and } from '@repo/db';
 import type { Request, Response } from 'express';
 import type { EditRoomRequest as EditRoomInput } from '@repo/validation';
-import { prisma, Prisma, RoomMemberRole } from '@repo/db';
+import { prisma, isUniqueViolation, RoomMemberRole } from '@repo/db';
 import { redis } from '../../lib/redis.js';
 import { toRoomRecord } from '../@helpers.js';
 import { AppError } from '../../utils/appError.js';
@@ -14,12 +15,7 @@ export const editRoom = async (req: Request, res: Response) => {
     throw new AppError('Authenticated user is required', 401);
   }
 
-  const existingRoom = await prisma.chatRoom.findUnique({
-    where: { id },
-    include: {
-      members: true,
-    },
-  });
+  const existingRoom = await prisma.orm.public.ChatRoom.whereUnique({ id }).include('members').first();
 
   if (!existingRoom) {
     throw new AppError('Room not found', 404);
@@ -36,15 +32,10 @@ export const editRoom = async (req: Request, res: Response) => {
   }
 
   if (data.name !== undefined) {
-    const duplicateRoom = await prisma.chatRoom.findFirst({
-      where: {
-        id: { not: id },
-        name: {
-          equals: data.name.trim(),
-          mode: 'insensitive',
-        },
-      },
-    });
+    const name = data.name.trim();
+    const duplicateRoom = await prisma.orm.public.ChatRoom.where((row) =>
+      and(row.id.neq(id), row.name.eq(name)),
+    ).first();
 
     if (duplicateRoom) {
       throw new AppError('A room with this name already exists', 409);
@@ -52,9 +43,10 @@ export const editRoom = async (req: Request, res: Response) => {
   }
 
   try {
-    const updatedRoom = await prisma.chatRoom.update({
-      where: { id },
-      data: {
+    const updatedRoom = await prisma.orm.public.ChatRoom.where({ id })
+      .include('creator')
+      .include('members', (relation) => relation.include('user'))
+      .updateFirst({
         ...(data.name !== undefined && { name: data.name.trim() }),
         ...(data.description !== undefined && { description: data.description }),
         ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
@@ -63,17 +55,9 @@ export const editRoom = async (req: Request, res: Response) => {
           topics: [...new Set(data.topics.map((t) => t.trim()).filter(Boolean))],
         }),
         updatedAt: new Date(),
-      },
-      include: {
-        creator: true,
-        members: {
-          include: {
-            user: true,
-          },
-        },
-      },
-    });
+      });
 
+    if (!updatedRoom) throw new AppError('Room not found', 404);
     const roomRecord = toRoomRecord(updatedRoom);
 
     try {
@@ -94,13 +78,8 @@ export const editRoom = async (req: Request, res: Response) => {
       data: { room: roomRecord },
     });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2025') {
-        throw new AppError('Room not found', 404);
-      }
-      if (error.code === 'P2002') {
-        throw new AppError('A room with this name already exists', 409);
-      }
+    if (isUniqueViolation(error)) {
+      throw new AppError('A room with this name already exists', 409);
     }
     throw error;
   }

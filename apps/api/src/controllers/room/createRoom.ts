@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { CreateRoomInput } from '@repo/validation';
 import crypto from 'crypto';
-import { prisma, Prisma, RoomMemberRole } from '@repo/db';
+import { prisma, isUniqueViolation, RoomMemberRole } from '@repo/db';
 import { redis } from '../../lib/redis.js';
 import { toRoomRecord } from '../@helpers.js';
 import { createDirectRoom } from './createDirectRoom.js';
@@ -31,8 +31,9 @@ export const createRoom = async (req: Request, res: Response) => {
   const roomId = crypto.randomUUID();
 
   try {
-    const room = await prisma.chatRoom.create({
-      data: {
+    const room = await prisma.orm.public.ChatRoom.include('creator')
+      .include('members', (relation) => relation.include('user'))
+      .create({
         id: roomId,
         type: 'GROUP',
         name: data.name?.trim() || 'Untitled Chat',
@@ -40,23 +41,13 @@ export const createRoom = async (req: Request, res: Response) => {
         avatarUrl: data.avatarUrl ?? null,
         creatorId,
         updatedAt: new Date(),
-        members: {
-          create: {
+        members: (related) =>
+          related.create({
             id: crypto.randomUUID(),
             userId: creatorId,
             role: RoomMemberRole.OWNER,
-          },
-        },
-      },
-      include: {
-        creator: true,
-        members: {
-          include: {
-            user: true,
-          },
-        },
-      },
-    });
+          }),
+      });
 
     const roomRecord = toRoomRecord(room);
 
@@ -73,7 +64,7 @@ export const createRoom = async (req: Request, res: Response) => {
       data: { room: roomRecord },
     });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    if (isUniqueViolation(error)) {
       return res.status(409).json({
         success: false,
         error: 'A room with this name already exists',

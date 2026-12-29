@@ -6,7 +6,7 @@ const optionalTrimmedString = z
   .min(1, { message: 'Value cannot be empty' })
   .optional();
 
-const uuidSchema = (message: string) => z.string().uuid({ message });
+const uuidSchema = (message: string) => z.guid({ message });
 const isoDatetimeSchema = (message: string) => z.string().datetime({ message });
 
 const userBaseSchema = z.object({

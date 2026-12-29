@@ -1,13 +1,50 @@
 packages:
   - "apps/*"
   - "packages/*"
+packageExtensions:
+  next:
+    peerDependencies:
+      '@types/react': '*'
+  next-themes:
+    peerDependencies:
+      '@types/react': '*'
 allowBuilds:
+  '@prisma/engines': true
   bufferutil: true
+  esbuild: true
   msw: false
   prisma: true
   unrs-resolver: false
   utf-8-validate: true
+minimumReleaseAgeExclude:
+  - '@hookform/resolvers@7.0.40'
+  - '@tabler/icons-react@3.63.0'
+  - '@tabler/icons@3.63.0'
+  - '@turbo/darwin-64@2.11.18'
+  - '@turbo/darwin-arm64@2.11.18'
+  - '@turbo/linux-64@2.11.18'
+  - '@turbo/linux-arm64@2.11.18'
+  - '@turbo/windows-64@2.11.18'
+  - '@turbo/windows-arm64@2.11.18'
+  - '@typescript-eslint/eslint-plugin@8.79.0'
+  - '@typescript-eslint/parser@8.79.0'
+  - '@typescript-eslint/project-service@8.79.0'
+  - '@typescript-eslint/scope-manager@8.79.0'
+  - '@typescript-eslint/tsconfig-utils@8.79.0'
+  - '@typescript-eslint/type-utils@8.79.0'
+  - '@typescript-eslint/types@8.79.0'
+  - '@typescript-eslint/typescript-estree@8.79.0'
+  - '@typescript-eslint/utils@8.79.0'
+  - '@typescript-eslint/visitor-keys@8.79.0'
+  - eslint-plugin-turbo@2.11.18
+  - react-resizable-panels@4.28.2
+  - turbo@2.11.18
+  - typescript-eslint@8.79.0
 overrides:
+  proxy-addr: '>=2.0.8'
+  follow-redirects: '>=1.16.2'
+  http-proxy-middleware: '>=3.0.7'
+  ws: '^8.23.4'
   '@hono/node-server@<1.19.10': '>=1.19.10'
   '@hono/node-server@<1.19.13': '>=1.19.13'
   brace-expansion@<1.1.13: '>=1.1.13'

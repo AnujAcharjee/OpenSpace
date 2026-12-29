@@ -14,18 +14,10 @@ export const DEFAULT_ROOM_IDS = [
 export async function enrollUserInDefaultRooms(userId: string): Promise<void> {
   for (const roomId of DEFAULT_ROOM_IDS) {
     try {
-      await prisma.chatRoomMember.upsert({
-        where: {
-          roomId_userId: { roomId, userId },
-        },
-        update: {},
-        create: {
-          id: crypto.randomUUID(),
-          roomId,
-          userId,
-          role: 'MEMBER',
-        },
-      });
+      await prisma.orm.public.ChatRoomMember.createAndCount(
+        [{ id: crypto.randomUUID(), roomId, userId, role: 'MEMBER' }],
+        { onConflict: 'skip', conflictOn: ['roomId', 'userId'] },
+      );
 
       // Update Redis membership cache
       await redis.sadd(`room:${roomId}:members`, userId);

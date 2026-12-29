@@ -136,7 +136,7 @@ function registerShutdownHandlers(wss: WebSocketServer) {
       }
 
       await closeServer(wss);
-      await Promise.allSettled([redis.quit(), redisSub.quit(), prisma.$disconnect()]);
+      await Promise.allSettled([redis.quit(), redisSub.quit(), prisma.close()]);
       process.exit(0);
     } catch (err) {
       logger.error({ err, signal }, 'Error during WebSocket shutdown');
@@ -234,7 +234,10 @@ function createWsHttpServer(wss: WebSocketServer): http.Server {
 
     if (req.method === 'GET' && pathname === '/ready') {
       try {
-        await Promise.all([redis.ping(), prisma.$queryRaw`SELECT 1`]);
+        await Promise.all([
+          redis.ping(),
+          prisma.query(prisma.raw.sql`SELECT 1 AS ok`.returnsRow({ ok: 'pg/int4@1' }).build()),
+        ]);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ready' }));
       } catch (err) {

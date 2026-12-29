@@ -1,3 +1,4 @@
+import { or } from '@repo/db';
 import type { Request, Response } from 'express';
 import type { GetUserRequest } from '@repo/validation';
 import { prisma } from '@repo/db';
@@ -23,15 +24,16 @@ export const getUser = async (req: Request, res: Response) => {
     throw new AppError('Forbidden: Cannot look up other users by email', 403);
   }
 
-  const user = await prisma.user.findFirst({
-    where: {
-      OR: [
-        ...(id ? [{ id }] : []),
-        ...(email ? [{ email }] : []),
-        ...(username ? [{ username }] : []),
-      ],
-    },
-  });
+  const user =
+    id || email || username ?
+      await prisma.orm.public.User.where((row) =>
+        or(
+          ...(id ? [row.id.eq(id)] : []),
+          ...(email ? [row.email.eq(email)] : []),
+          ...(username ? [row.username.eq(username)] : []),
+        ),
+      ).first()
+    : null;
 
   if (!user) {
     throw new AppError('User not found', 404);

@@ -3,12 +3,10 @@ import type { Request, Response } from 'express';
 import type { CreateMessageInput } from '@repo/validation';
 import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { prisma, MessageType } from '@repo/db';
+import { prisma, MessageType, isUniqueViolation } from '@repo/db';
 import { isUserInRoom, toChatMessageRecord } from '../@helpers.js';
 import { logger } from '../../lib/logger.js';
 import { redis } from '../../lib/redis.js';
-
-const messageRelations = { user: true, parent: { include: { user: true } } } as const;
 
 export const createMessage = async (req: Request, res: Response) => {
   const { text, attachments, roomId, parentId, type, clientMessageId } =
@@ -36,10 +34,9 @@ export const createMessage = async (req: Request, res: Response) => {
     let validParentId: string | null = null;
 
     if (parentId && typeof parentId === 'string') {
-      const parentMessage = await prisma.chatMessage.findUnique({
-        where: { id: parentId },
-        select: { id: true, roomId: true },
-      });
+      const parentMessage = await prisma.orm.public.ChatMessage.whereUnique({ id: parentId })
+        .select('id', 'roomId')
+        .first();
       if (parentMessage && parentMessage.roomId === roomId) {
         validParentId = parentMessage.id;
       }
@@ -53,31 +50,33 @@ export const createMessage = async (req: Request, res: Response) => {
           .digest('hex')
       : undefined;
 
-    const created = await prisma.chatMessage
+    const created = await prisma.orm.public.ChatMessage.include('user')
+      .include('parent', (parent) => parent.include('user'))
       .create({
-        data: {
-          id: messageId,
-          userId: sender,
-          roomId,
-          text: text ?? '',
-          attachments: attachments ? JSON.parse(attachments) : null,
-          parentId: validParentId,
-          type: messageType,
-          clientMessageId,
-          requestFingerprint,
-          updatedAt: new Date(),
-        },
-        include: messageRelations,
+        id: messageId,
+        userId: sender,
+        roomId,
+        text: text ?? '',
+        attachments: attachments ? JSON.parse(attachments) : null,
+        parentId: validParentId,
+        type: messageType,
+        clientMessageId: clientMessageId ?? null,
+        requestFingerprint: requestFingerprint ?? null,
+        updatedAt: new Date(),
       })
       .catch(async (error: unknown) => {
-        if (!clientMessageId || !(error instanceof Error) || !('code' in error) || error.code !== 'P2002') {
+        if (!clientMessageId || !isUniqueViolation(error)) {
           throw error;
         }
 
-        const existing = await prisma.chatMessage.findUnique({
-          where: { roomId_userId_clientMessageId: { roomId, userId: sender, clientMessageId } },
-          include: messageRelations,
-        });
+        const existing = await prisma.orm.public.ChatMessage.where({
+          roomId,
+          userId: sender,
+          clientMessageId,
+        })
+          .include('user')
+          .include('parent', (parent) => parent.include('user'))
+          .first();
         if (!existing) throw error;
 
         if (existing.requestFingerprint !== requestFingerprint) {

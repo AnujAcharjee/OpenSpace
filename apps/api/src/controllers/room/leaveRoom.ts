@@ -17,17 +17,10 @@ export const leaveRoom = async (req: Request, res: Response) => {
     throw new AppError('Authenticated user is required', 401);
   }
 
-  const room = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const room = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (!room) {
     throw new AppError('Room not found', 404);
@@ -51,38 +44,27 @@ export const leaveRoom = async (req: Request, res: Response) => {
   }
 
   // Delete the membership
-  await prisma.chatRoomMember.delete({
-    where: { id: existingMember.id },
-  });
+  await prisma.orm.public.ChatRoomMember.where({ id: existingMember.id }).deleteFirst();
 
   const username = (existingMember.user?.username || existingMember.user?.name || 'A user').replace(/^@/, '');
   await publishMembershipRemoval({ roomId, removedUserId: userId, removedUsername: username });
 
-  const updatedRoom = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const updatedRoom = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   const systemMessageId = uuidv4();
   const systemMessageText = `@${username} left the room`;
 
   try {
-    await prisma.chatMessage.create({
-      data: {
-        id: systemMessageId,
-        roomId,
-        userId,
-        type: MessageType.SYSTEM,
-        text: systemMessageText,
-        updatedAt: new Date(),
-      },
+    await prisma.orm.public.ChatMessage.create({
+      id: systemMessageId,
+      roomId,
+      userId,
+      type: MessageType.SYSTEM,
+      text: systemMessageText,
+      updatedAt: new Date(),
     });
   } catch (dbError) {
     logger.error({ dbError, roomId, userId }, 'Failed to persist leave room system message');

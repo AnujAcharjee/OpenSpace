@@ -1,3 +1,4 @@
+import { and } from '@repo/db';
 import type { Request, Response } from 'express';
 import type { CreateDirectRoomInput } from '@repo/validation';
 import crypto from 'crypto';
@@ -18,32 +19,25 @@ export const createDirectRoom = async (req: Request, res: Response) => {
     throw new AppError('Cannot start a direct conversation with yourself', 400);
   }
 
-  const targetUser = await prisma.user.findUnique({
-    where: { id: targetUserId },
-  });
+  const targetUser = await prisma.orm.public.User.whereUnique({ id: targetUserId }).first();
 
   if (!targetUser) {
     throw new AppError('Target user not found', 404);
   }
 
   // Check if a direct room already exists between these two users
-  const existingDirectRoom = await prisma.chatRoom.findFirst({
-    where: {
-      type: 'DIRECT',
-      AND: [
-        { members: { some: { userId: currentUserId } } },
-        { members: { some: { userId: targetUserId } } },
-      ],
-    },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const existingDirectRoom = await prisma.orm.public.ChatRoom.where((row) =>
+    and(
+      row.type.eq('DIRECT'),
+      and(
+        row.members.some((related) => related.userId.eq(currentUserId)),
+        row.members.some((related) => related.userId.eq(targetUserId)),
+      ),
+    ),
+  )
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (existingDirectRoom) {
     try {
@@ -62,8 +56,9 @@ export const createDirectRoom = async (req: Request, res: Response) => {
 
   const roomId = crypto.randomUUID();
 
-  const newRoom = await prisma.chatRoom.create({
-    data: {
+  const newRoom = await prisma.orm.public.ChatRoom.include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .create({
       id: roomId,
       type: 'DIRECT',
       name: null,
@@ -71,8 +66,8 @@ export const createDirectRoom = async (req: Request, res: Response) => {
       avatarUrl: null,
       creatorId: null,
       updatedAt: new Date(),
-      members: {
-        create: [
+      members: (related) =>
+        related.create([
           {
             id: crypto.randomUUID(),
             userId: currentUserId,
@@ -83,18 +78,8 @@ export const createDirectRoom = async (req: Request, res: Response) => {
             userId: targetUserId,
             role: RoomMemberRole.MEMBER,
           },
-        ],
-      },
-    },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+        ]),
+    });
 
   const roomRecord = toRoomRecord(newRoom);
 

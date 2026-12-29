@@ -12,29 +12,34 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"require('node:fs').copyFileSync('generated/prisma8/contract.d.ts', 'dist/generated/prisma8/contract.d.ts')\"",
     "check-types": "tsc --noEmit",
-    "db:generate": "pnpm exec prisma generate",
-    "db:migrate": "pnpm exec prisma migrate dev",
-    "db:migrate-reset": "pnpm exec prisma migrate reset",
+    "db:generate": "prisma contract emit",
+    "db:migrate": "node scripts/deploy-migrations.mjs",
     "db:prod:migrate": "node scripts/deploy-migrations.mjs",
-    "db:push": "pnpm exec prisma db push",
-    "seed:rooms": "tsx src/seed-rooms.ts"
+    "seed:rooms": "tsx src/seed-rooms.ts",
+    "db:plan": "prisma migration plan"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.4.2",
-    "@prisma/client": "^7.4.2",
+    "@prisma/orm-family-sql": "8.0.1",
+    "@prisma/orm-framework": "8.0.1",
+    "@prisma/orm-postgres": "8.0.1",
+    "@prisma/orm-target-postgres": "8.0.1",
+    "@prisma/orm-toolchain": "8.0.1",
     "@repo/env": "workspace:*",
     "@repo/logger": "workspace:*",
-    "dotenv": "^17.3.1",
-    "pg": "^8.20.0"
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1",
+    "temporal-polyfill": "1.0.9"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^25.6.0",
-    "@types/pg": "^8.18.0",
-    "prisma": "^7.4.2",
-    "tsx": "^4.21.0",
-    "typescript": "5.9.2"
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "prisma": "^8.0.1",
+    "tsx": "^4.23.16",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "@prisma/prisma7": "7.10.1",
+    "@typescript/native": "npm:typescript@7.1.2"
   }
 }

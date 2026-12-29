@@ -24,14 +24,14 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Generate Prisma client
-        run: pnpm --filter @repo/db exec prisma generate
+        run: pnpm --filter @repo/db db:generate
 
       - name: Lint
         run: pnpm lint

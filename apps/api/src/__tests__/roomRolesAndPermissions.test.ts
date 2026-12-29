@@ -51,28 +51,35 @@ vi.mock('../lib/redis.js', () => ({
   redis: mockRedis,
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-  Prisma: {
-    PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
-      code: string;
-      constructor(message: string, { code }: { code: string }) {
-        super(message);
-        this.code = code;
-      }
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8(mockPrisma),
+    Prisma: {
+      PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+        code: string;
+        constructor(message: string, { code }: { code: string }) {
+          super(message);
+          this.code = code;
+        }
+      },
     },
-  },
-  RoomMemberRole: {
-    MEMBER: 'MEMBER',
-    ADMIN: 'ADMIN',
-    OWNER: 'OWNER',
-  },
-  MessageType: {
-    TEXT: 'TEXT',
-    SYSTEM: 'SYSTEM',
-    MEDIA: 'MEDIA',
-  },
-}));
+    RoomMemberRole: {
+      MEMBER: 'MEMBER',
+      ADMIN: 'ADMIN',
+      OWNER: 'OWNER',
+    },
+    MessageType: {
+      TEXT: 'TEXT',
+      SYSTEM: 'SYSTEM',
+      MEDIA: 'MEDIA',
+    },
+  };
+});
 
 vi.mock('../lib/logger.js', () => ({
   logger: {
@@ -311,9 +318,7 @@ describe('Room Roles and Permissions', () => {
       } as unknown as Request;
       const res = createMockRes();
 
-      await expect(updateRoomMemberRole(req, res)).rejects.toThrow(
-        'Cannot modify your own role directly',
-      );
+      await expect(updateRoomMemberRole(req, res)).rejects.toThrow('Cannot modify your own role directly');
     });
   });
 
@@ -322,12 +327,10 @@ describe('Room Roles and Permissions', () => {
   // =========================================================================
   describe('removeRoomMember', () => {
     it('allows Admin to remove a regular Member', async () => {
-      mockPrisma.chatRoom.findUnique
-        .mockResolvedValueOnce(baseRoom)
-        .mockResolvedValueOnce({
-          ...baseRoom,
-          members: baseRoom.members.filter((m) => m.id !== 'member-target'),
-        });
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(baseRoom).mockResolvedValueOnce({
+        ...baseRoom,
+        members: baseRoom.members.filter((m) => m.id !== 'member-target'),
+      });
       mockPrisma.chatRoomMember.delete.mockResolvedValue({ id: 'member-target' });
 
       const req = {
@@ -386,18 +389,14 @@ describe('Room Roles and Permissions', () => {
       } as unknown as Request;
       const res = createMockRes();
 
-      await expect(removeRoomMember(req, res)).rejects.toThrow(
-        'Only the Super Admin can remove an Admin',
-      );
+      await expect(removeRoomMember(req, res)).rejects.toThrow('Only the Super Admin can remove an Admin');
     });
 
     it('allows Super Admin to remove an Admin', async () => {
-      mockPrisma.chatRoom.findUnique
-        .mockResolvedValueOnce(baseRoom)
-        .mockResolvedValueOnce({
-          ...baseRoom,
-          members: baseRoom.members.filter((m) => m.id !== 'member-admin'),
-        });
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(baseRoom).mockResolvedValueOnce({
+        ...baseRoom,
+        members: baseRoom.members.filter((m) => m.id !== 'member-admin'),
+      });
       mockPrisma.chatRoomMember.delete.mockResolvedValue({ id: 'member-admin' });
 
       const req = {
@@ -536,9 +535,7 @@ describe('Room Roles and Permissions', () => {
       } as unknown as Request;
       const res = createMockRes();
 
-      await expect(deleteRoom(req, res)).rejects.toThrow(
-        'Only the Super Admin can delete this channel',
-      );
+      await expect(deleteRoom(req, res)).rejects.toThrow('Only the Super Admin can delete this channel');
     });
 
     it('rejects regular Member trying to delete the room (403)', async () => {
@@ -550,9 +547,7 @@ describe('Room Roles and Permissions', () => {
       } as unknown as Request;
       const res = createMockRes();
 
-      await expect(deleteRoom(req, res)).rejects.toThrow(
-        'Only the Super Admin can delete this channel',
-      );
+      await expect(deleteRoom(req, res)).rejects.toThrow('Only the Super Admin can delete this channel');
     });
   });
 
@@ -575,12 +570,10 @@ describe('Room Roles and Permissions', () => {
     });
 
     it('allows an Admin to leave the room (since Super Admin remains)', async () => {
-      mockPrisma.chatRoom.findUnique
-        .mockResolvedValueOnce(baseRoom)
-        .mockResolvedValueOnce({
-          ...baseRoom,
-          members: baseRoom.members.filter((m) => m.userId !== adminUserId),
-        });
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(baseRoom).mockResolvedValueOnce({
+        ...baseRoom,
+        members: baseRoom.members.filter((m) => m.userId !== adminUserId),
+      });
       mockPrisma.chatRoomMember.delete.mockResolvedValue({ id: 'member-admin' });
 
       const req = {
@@ -598,12 +591,10 @@ describe('Room Roles and Permissions', () => {
     });
 
     it('allows a regular Member to leave the room', async () => {
-      mockPrisma.chatRoom.findUnique
-        .mockResolvedValueOnce(baseRoom)
-        .mockResolvedValueOnce({
-          ...baseRoom,
-          members: baseRoom.members.filter((m) => m.userId !== memberUserId),
-        });
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(baseRoom).mockResolvedValueOnce({
+        ...baseRoom,
+        members: baseRoom.members.filter((m) => m.userId !== memberUserId),
+      });
       mockPrisma.chatRoomMember.delete.mockResolvedValue({ id: 'member-regular' });
 
       const req = {
@@ -625,9 +616,7 @@ describe('Room Roles and Permissions', () => {
         ...baseRoom,
         members: [baseRoom.members[0]], // Only the owner
       };
-      mockPrisma.chatRoom.findUnique
-        .mockResolvedValueOnce(roomWithSoleOwner)
-        .mockResolvedValueOnce(null);
+      mockPrisma.chatRoom.findUnique.mockResolvedValueOnce(roomWithSoleOwner).mockResolvedValueOnce(null);
       mockPrisma.chatRoomMember.delete.mockResolvedValue({ id: 'member-owner' });
 
       const req = {

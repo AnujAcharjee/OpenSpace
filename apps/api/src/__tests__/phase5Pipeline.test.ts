@@ -1,13 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
 
-const {
-  mockPipelinePublish,
-  mockPipelineExec,
-  mockPipeline,
-  mockRedis,
-  mockPrisma,
-} = vi.hoisted(() => {
+const { mockPipelinePublish, mockPipelineExec, mockPipeline, mockRedis, mockPrisma } = vi.hoisted(() => {
   const mockPipelinePublish = vi.fn();
   const mockPipelineExec = vi.fn().mockResolvedValue([]);
   const mockPipeline = {
@@ -48,20 +42,27 @@ const {
   };
 });
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-  Prisma: {
-    PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
-      code: string;
-      constructor(message: string, { code }: { code: string }) {
-        super(message);
-        this.code = code;
-      }
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8(mockPrisma),
+    Prisma: {
+      PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+        code: string;
+        constructor(message: string, { code }: { code: string }) {
+          super(message);
+          this.code = code;
+        }
+      },
     },
-  },
-  RoomMemberRole: { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'MEMBER' },
-  MessageType: { TEXT: 'TEXT', SYSTEM: 'SYSTEM' },
-}));
+    RoomMemberRole: { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'MEMBER' },
+    MessageType: { TEXT: 'TEXT', SYSTEM: 'SYSTEM' },
+  };
+});
 
 vi.mock('../lib/redis.js', () => ({
   redis: mockRedis,
@@ -172,15 +173,15 @@ describe('Phase 5: Redis pipelining & batch system messages in api', () => {
       id: 'grp-1',
       name: 'Design',
       creatorId: 'u-1',
-      members: [{ userId: 'u-1', role: 'OWNER' }, { userId: 'u-2', role: 'MEMBER' }],
+      members: [
+        { userId: 'u-1', role: 'OWNER' },
+        { userId: 'u-2', role: 'MEMBER' },
+      ],
     });
     mockPrisma.chatRoom.delete.mockResolvedValueOnce({});
 
     const res = createMockRes();
-    await deleteRoom(
-      { user: { id: 'u-1' }, params: { id: 'grp-1' } } as unknown as Request,
-      res,
-    );
+    await deleteRoom({ user: { id: 'u-1' }, params: { id: 'grp-1' } } as unknown as Request, res);
 
     expect(mockRedis.pipeline).toHaveBeenCalledOnce();
     expect(mockPipelinePublish).toHaveBeenCalledTimes(3);

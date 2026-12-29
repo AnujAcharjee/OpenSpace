@@ -1,5 +1,6 @@
+import { and } from '@repo/db';
 import type { Request, Response } from 'express';
-import { prisma, type Prisma } from '@repo/db';
+import { prisma, type TransactionClient } from '@repo/db';
 import { toChatMessageRecord } from '../@helpers.js';
 import { serializeRoomEvents } from '../../lib/roomEvents.js';
 import { AppError } from '../../utils/appError.js';
@@ -16,15 +17,14 @@ function parseCursor(value: unknown) {
   return sequence;
 }
 
-async function authorizedRoom(tx: Prisma.TransactionClient, req: Request) {
+async function authorizedRoom(tx: TransactionClient, req: Request) {
   const userId = req.user?.id;
   if (!userId) throw new AppError('Authenticated user is required', 401);
   const roomId = req.params.roomId as string;
-  const membership = await tx.chatRoomMember.findUnique({
-    where: { roomId_userId: { roomId, userId } },
-    select: { chatRoom: { select: { id: true, eventSequence: true, replayWatermark: true } } },
-  });
-  if (!membership) throw new AppError('You are no longer a member of this room', 403);
+  const membership = await tx.orm.public.ChatRoomMember.where({ roomId, userId })
+    .include('chatRoom', (relation) => relation.select('id', 'eventSequence', 'replayWatermark'))
+    .first();
+  if (!membership?.chatRoom) throw new AppError('You are no longer a member of this room', 403);
   return membership.chatRoom;
 }
 
@@ -34,7 +34,7 @@ export async function getRoomEvents(req: Request, res: Response) {
   const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError('Invalid page size', 400);
 
-  const data = await prisma.$transaction(
+  const data = await prisma.transaction(
     async (tx) => {
       const room = await authorizedRoom(tx, req);
       const through = requestedThrough ?? room.eventSequence;
@@ -42,11 +42,12 @@ export async function getRoomEvents(req: Request, res: Response) {
         return { resetRequired: true } as const;
       }
       if (through < after) throw new AppError('Invalid replay range', 400);
-      const rows = await tx.roomEvent.findMany({
-        where: { roomId: room.id, sequence: { gt: after, lte: through } },
-        orderBy: { sequence: 'asc' },
-        take: limit,
-      });
+      const rows = await tx.orm.public.RoomEvent.where((row) =>
+        and(row.roomId.eq(room.id), row.sequence.gt(after), row.sequence.lte(through)),
+      )
+        .orderBy((row) => row.sequence.asc())
+        .limit(limit)
+        .all();
       const next = rows.at(-1)?.sequence ?? after;
       return {
         events: await serializeRoomEvents(tx, rows),
@@ -60,15 +61,15 @@ export async function getRoomEvents(req: Request, res: Response) {
 }
 
 export async function getRoomSnapshot(req: Request, res: Response) {
-  const data = await prisma.$transaction(
+  const data = await prisma.transaction(
     async (tx) => {
       const room = await authorizedRoom(tx, req);
-      const rows = await tx.chatMessage.findMany({
-        where: { roomId: room.id, isDeleted: false },
-        include: { user: true, parent: { include: { user: true } } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 100,
-      });
+      const rows = await tx.orm.public.ChatMessage.where({ roomId: room.id, isDeleted: false })
+        .include('user')
+        .include('parent', (relation) => relation.include('user'))
+        .orderBy([(row) => row.createdAt.desc(), (row) => row.id.desc()])
+        .limit(100)
+        .all();
       return { cursor: room.eventSequence.toString(), messages: rows.reverse().map(toChatMessageRecord) };
     },
     { isolationLevel },

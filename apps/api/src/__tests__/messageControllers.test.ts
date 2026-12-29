@@ -20,19 +20,26 @@ const {
   mockRedisPublish: vi.fn(),
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: {
-    chatMessage: {
-      findUnique: mockChatMessageFindUnique,
-      create: mockChatMessageCreate,
-      update: mockChatMessageUpdate,
-    },
-    chatRoomMember: {
-      findFirst: mockChatRoomMemberFindFirst,
-    },
-  },
-  MessageType: { TEXT: 'TEXT', IMAGE: 'IMAGE', FILE: 'FILE', SYSTEM: 'SYSTEM' },
-}));
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8({
+      chatMessage: {
+        findUnique: mockChatMessageFindUnique,
+        create: mockChatMessageCreate,
+        update: mockChatMessageUpdate,
+      },
+      chatRoomMember: {
+        findFirst: mockChatRoomMemberFindFirst,
+      },
+    }),
+    MessageType: { TEXT: 'TEXT', IMAGE: 'IMAGE', FILE: 'FILE', SYSTEM: 'SYSTEM' },
+  };
+});
 
 vi.mock('../controllers/@helpers.js', () => ({
   isUserInRoom: mockIsUserInRoom,
@@ -80,7 +87,7 @@ describe('api message controllers', () => {
         .digest('hex');
       mockIsUserInRoom.mockResolvedValue(true);
       mockChatMessageCreate.mockRejectedValueOnce(
-        Object.assign(new Error('unique constraint'), { code: 'P2002' }),
+        Object.assign(new Error('unique constraint'), { sqlState: '23505' }),
       );
       mockChatMessageFindUnique.mockResolvedValueOnce({ id: 'saved-id', text: 'edited', requestFingerprint });
       if (status === 200) mockToChatMessageRecord.mockReturnValueOnce({ id: 'saved-id', text: 'edited' });

@@ -30,24 +30,15 @@ export const getRoomMessages = async (req: Request, res: Response) => {
 
     const takeLimit = limit ? Math.min(Math.max(Number(limit), 1), 100) : 100;
 
-    const messages = await prisma.chatMessage.findMany({
-      where: {
-        roomId,
-        isDeleted: false,
-      },
-      include: {
-        user: true,
-        parent: {
-          include: {
-            user: true,
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-      take: takeLimit,
-    });
+    const messages = await prisma.orm.public.ChatMessage.where({
+      roomId,
+      isDeleted: false,
+    })
+      .include('user')
+      .include('parent', (relation) => relation.include('user'))
+      .orderBy((row) => row.createdAt.desc())
+      .limit(takeLimit)
+      .all();
 
     // Sort ascending for chronological display
     messages.reverse();

@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { prisma, type Prisma } from '@repo/db';
+import { prisma } from '@repo/db';
 import { toRoomRecord } from '../@helpers.js';
 
 export const searchRooms = async (req: Request, res: Response) => {
@@ -9,53 +9,30 @@ export const searchRooms = async (req: Request, res: Response) => {
   const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit ?? '10'), 10) || 10));
   const skip = (page - 1) * limit;
 
-  const where: Prisma.ChatRoomWhereInput = {
-    type: 'GROUP',
-    isPrivate: false,
-    ...(queryName
-      ? {
-          name: {
-            contains: queryName,
-            mode: 'insensitive',
-          },
-        }
-      : {}),
-    ...(queryTopic
-      ? {
-          topics: {
-            has: queryTopic,
-          },
-        }
-      : {}),
-  };
-
-  const [rooms, total] = await Promise.all([
-    prisma.chatRoom.findMany({
-      where,
-      include: {
-        creator: true,
-        _count: {
-          select: {
-            members: true,
-          },
-        },
-        members: {
-          take: 10,
-          orderBy: {
-            createdAt: 'asc',
-          },
-          include: {
-            user: true,
-          },
-        },
-      },
-      orderBy: {
-        updatedAt: 'desc',
-      },
-      skip,
-      take: limit,
-    }),
-    prisma.chatRoom.count({ where }),
+  let matches = prisma.orm.public.ChatRoom.where({ type: 'GROUP', isPrivate: false });
+  if (queryName) matches = matches.where((room) => room.name.ilike('%' + queryName + '%'));
+  if (queryTopic) {
+    matches = matches.where((room, { fns }) =>
+      fns.raw`${queryTopic} = ANY(${room.topics})`.returns('pg/bool@1'),
+    );
+  }
+  const [rooms, { count: total }] = await Promise.all([
+    matches
+      .include('creator')
+      .include('members', (members) =>
+        members.combine({
+          recent: members
+            .include('user')
+            .orderBy((member) => member.createdAt.asc())
+            .limit(10),
+          total: members.count(),
+        }),
+      )
+      .orderBy((room) => room.updatedAt.desc())
+      .offset(skip)
+      .limit(limit)
+      .all(),
+    matches.aggregate((agg) => ({ count: agg.count() })),
   ]);
 
   const hasMore = skip + rooms.length < total;
@@ -63,7 +40,9 @@ export const searchRooms = async (req: Request, res: Response) => {
   return res.status(200).json({
     success: true,
     data: {
-      rooms: rooms.map(toRoomRecord),
+      rooms: rooms.map((room) =>
+        toRoomRecord({ ...room, members: room.members.recent, _count: { members: room.members.total } }),
+      ),
       hasMore,
       page,
       total,

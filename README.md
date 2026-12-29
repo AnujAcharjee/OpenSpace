@@ -16,7 +16,7 @@ OpenSpace separates the Next.js web client, REST API, and WebSocket service. Cad
 
 ## Quick Start
 
-The local setup uses Node.js 22, pnpm, and Docker.
+The local setup uses Node.js 24.11+ on the 24 release line or Node.js 26+, pnpm 12, and Docker.
 
 ```bash
 pnpm install
@@ -24,9 +24,9 @@ cp .env.dev.example .env.dev
 cp apps/web/.env.example apps/web/.env
 
 pnpm docker:dev
-pnpm --filter @repo/db exec prisma generate
+pnpm --filter @repo/db db:generate
 DATABASE_URL='postgresql://postgres:password@localhost:5432/openspace?schema=public' \
-  pnpm --filter @repo/db db:prod:migrate
+  pnpm --filter @repo/db db:migrate
 
 pnpm dev
 ```
@@ -35,6 +35,8 @@ pnpm dev
 - If you change the local database settings, use the corresponding `DATABASE_URL` from `.env.dev`.
 - Add OAuth credentials there for sign-in.
 - Uploads use `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` and `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` in `apps/web/.env`.
+
+Prisma 8 reads the existing schema and emits its contract with `db:generate`. When you change the schema, run `pnpm --filter @repo/db db:plan --name <change>` and review the migration before applying it. On first use, `db:migrate` applies the historical SQL, including the room-event trigger, and signs the database against the Prisma 8 baseline. Subsequent runs apply Prisma 8 migrations.
 
 ## License
 

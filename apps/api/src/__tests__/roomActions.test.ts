@@ -21,23 +21,30 @@ const {
   mockToRoomRecord: vi.fn((r: unknown) => r),
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: {
-    chatRoom: {
-      findUnique: mockChatRoomFindUnique,
-      findMany: mockChatRoomFindMany,
-      count: mockChatRoomCount,
-    },
-    chatRoomMember: {
-      delete: mockChatRoomMemberDelete,
-    },
-    chatMessage: {
-      create: mockChatMessageCreate,
-    },
-  },
-  MessageType: { SYSTEM: 'SYSTEM' },
-  RoomMemberRole: { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'MEMBER' },
-}));
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8({
+      chatRoom: {
+        findUnique: mockChatRoomFindUnique,
+        findMany: mockChatRoomFindMany,
+        count: mockChatRoomCount,
+      },
+      chatRoomMember: {
+        delete: mockChatRoomMemberDelete,
+      },
+      chatMessage: {
+        create: mockChatMessageCreate,
+      },
+    }),
+    MessageType: { SYSTEM: 'SYSTEM' },
+    RoomMemberRole: { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'MEMBER' },
+  };
+});
 
 vi.mock('../lib/redis.js', () => ({
   redis: {
@@ -128,9 +135,7 @@ describe('http-service room actions', () => {
         members: [{ id: 'm1', userId: 'owner-1', role: 'OWNER', user: { username: 'owner' } }],
       };
 
-      mockChatRoomFindUnique
-        .mockResolvedValueOnce(roomBefore)
-        .mockResolvedValueOnce(roomAfter);
+      mockChatRoomFindUnique.mockResolvedValueOnce(roomBefore).mockResolvedValueOnce(roomAfter);
       mockChatRoomMemberDelete.mockResolvedValue({});
       mockChatMessageCreate.mockResolvedValue({});
       mockRedisPublish.mockResolvedValue(1).mockRejectedValueOnce(new Error('User notification unavailable'));
@@ -160,7 +165,9 @@ describe('http-service room actions', () => {
 
   describe('searchRooms', () => {
     it('paginates and filters public GROUP rooms by name and topic', async () => {
-      mockChatRoomFindMany.mockResolvedValue([{ id: 'r1', name: 'Design' }]);
+      mockChatRoomFindMany.mockResolvedValue([
+        { id: 'r1', name: 'Design', members: [], _count: { members: 0 } },
+      ]);
       mockChatRoomCount.mockResolvedValue(15);
 
       const req = {
@@ -186,7 +193,7 @@ describe('http-service room actions', () => {
       expect(res.json).toHaveBeenCalledWith({
         success: true,
         data: {
-          rooms: [{ id: 'r1', name: 'Design' }],
+          rooms: [{ id: 'r1', name: 'Design', members: [], _count: { members: 0 } }],
           hasMore: true,
           page: 2,
           total: 15,

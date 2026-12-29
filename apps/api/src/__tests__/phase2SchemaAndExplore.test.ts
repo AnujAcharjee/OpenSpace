@@ -25,20 +25,27 @@ const { mockPrisma, mockRedis } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-  Prisma: {
-    PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
-      code: string;
-      constructor(message: string, { code }: { code: string }) {
-        super(message);
-        this.code = code;
-      }
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8(mockPrisma),
+    Prisma: {
+      PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+        code: string;
+        constructor(message: string, { code }: { code: string }) {
+          super(message);
+          this.code = code;
+        }
+      },
     },
-  },
-  RoomMemberRole: { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'MEMBER' },
-  MessageType: { TEXT: 'TEXT', SYSTEM: 'SYSTEM' },
-}));
+    RoomMemberRole: { OWNER: 'OWNER', ADMIN: 'ADMIN', MEMBER: 'MEMBER' },
+    MessageType: { TEXT: 'TEXT', SYSTEM: 'SYSTEM' },
+  };
+});
 
 vi.mock('../lib/redis.js', () => ({
   redis: mockRedis,
@@ -89,17 +96,19 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
             creator: null,
             _count: { members: 420 },
             members: [],
-            messages: [{
-              id: 'message-1',
-              type: 'TEXT',
-              userId: 'u-1',
-              roomId: 'room-public',
-              text: 'See you at dinner',
-              isDeleted: false,
-              createdAt: now,
-              updatedAt: now,
-              user: { username: 'alice' },
-            }],
+            messages: [
+              {
+                id: 'message-1',
+                type: 'TEXT',
+                userId: 'u-1',
+                roomId: 'room-public',
+                text: 'See you at dinner',
+                isDeleted: false,
+                createdAt: now,
+                updatedAt: now,
+                user: { username: 'alice' },
+              },
+            ],
           },
         },
       ],
@@ -242,10 +251,7 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
     });
 
     const resPublic = createMockRes();
-    await getRoom(
-      { user: { id: 'visitor-1' }, params: { id: 'r-pub' } } as unknown as Request,
-      resPublic,
-    );
+    await getRoom({ user: { id: 'visitor-1' }, params: { id: 'r-pub' } } as unknown as Request, resPublic);
     expect(resPublic.status).toHaveBeenCalledWith(200);
 
     mockPrisma.chatRoom.findUnique.mockResolvedValueOnce({
@@ -264,10 +270,7 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
     });
 
     await expect(
-      getRoom(
-        { user: { id: 'outsider-1' }, params: { id: 'r-dm' } } as unknown as Request,
-        createMockRes(),
-      ),
+      getRoom({ user: { id: 'outsider-1' }, params: { id: 'r-dm' } } as unknown as Request, createMockRes()),
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
@@ -287,14 +290,16 @@ describe('Phase 2: room privacy, topics, and capped hydration', () => {
       isPrivate: false,
       creatorId: owner.id,
       creator: owner,
-      members: [{
-        id: 'c0000000-0000-4000-8000-000000000001',
-        roomId,
-        userId: owner.id,
-        role: 'OWNER',
-        createdAt: now,
-        user: owner,
-      }],
+      members: [
+        {
+          id: 'c0000000-0000-4000-8000-000000000001',
+          roomId,
+          userId: owner.id,
+          role: 'OWNER',
+          createdAt: now,
+          user: owner,
+        },
+      ],
       createdAt: now,
       updatedAt: now,
     });

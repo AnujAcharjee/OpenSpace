@@ -61,15 +61,12 @@ async function seedCommonRooms() {
   }
 
   // 1. Find default creator user
-  const allUsers = await prisma.user.findMany({
-    select: { id: true, username: true, email: true },
-    orderBy: { createdAt: 'asc' },
-  });
+  const allUsers = await prisma.orm.public.User.select('id', 'username', 'email')
+    .orderBy((row) => row.createdAt.asc())
+    .all();
 
   const defaultCreator =
-    allUsers.find((u) => u.username === 'anuj-admin' || u.username === 'catadmin') ||
-    allUsers[0] ||
-    null;
+    allUsers.find((u) => u.username === 'anuj-admin' || u.username === 'catadmin') || allUsers[0] || null;
 
   if (defaultCreator) {
     console.log(`Default Room Creator: @${defaultCreator.username} (${defaultCreator.id})`);
@@ -81,60 +78,53 @@ async function seedCommonRooms() {
 
   // 2. Create or update each common room
   for (const roomDef of COMMON_ROOMS) {
-    const existing = await prisma.chatRoom.findUnique({
-      where: { id: roomDef.id },
-      select: { id: true, name: true },
-    });
+    const existing = await prisma.orm.public.ChatRoom.whereUnique({ id: roomDef.id })
+      .select('id', 'name')
+      .first();
 
     if (existing) {
       console.log(`[EXISTS]  #${existing.name} (ID: ${roomDef.id})`);
     } else {
-      await prisma.chatRoom.create({
-        data: {
-          id: roomDef.id,
-          name: roomDef.name,
-          description: roomDef.description,
-          type: roomDef.type,
-          isPrivate: roomDef.isPrivate,
-          topics: roomDef.topics,
-          creatorId: defaultCreator?.id ?? null,
-        },
+      await prisma.orm.public.ChatRoom.create({
+        id: roomDef.id,
+        name: roomDef.name,
+        description: roomDef.description,
+        type: roomDef.type,
+        isPrivate: roomDef.isPrivate,
+        topics: roomDef.topics,
+        creatorId: defaultCreator?.id ?? null,
       });
       console.log(`[CREATED] #${roomDef.name} (ID: ${roomDef.id})`);
     }
 
     // 3. Enroll all existing users into the room
     if (allUsers.length > 0) {
-      await prisma.chatRoomMember.createMany({
-        data: allUsers.map((user) => ({
+      await prisma.orm.public.ChatRoomMember.createAndCount(
+        allUsers.map((user) => ({
           id: crypto.randomUUID(),
           roomId: roomDef.id,
           userId: user.id,
           role:
-            defaultCreator && user.id === defaultCreator.id
-              ? RoomMemberRole.OWNER
-              : RoomMemberRole.MEMBER,
+            defaultCreator && user.id === defaultCreator.id ? RoomMemberRole.OWNER : RoomMemberRole.MEMBER,
         })),
-        skipDuplicates: true,
-      });
+        { onConflict: 'skip' },
+      );
       console.log(`          Enrolled ${allUsers.length} users into #${roomDef.name}`);
     }
 
     // 4. Seed initial welcome message if room has zero messages
     if (defaultCreator) {
-      const msgCount = await prisma.chatMessage.count({
-        where: { roomId: roomDef.id },
-      });
+      const msgCount = await prisma.orm.public.ChatMessage.where({ roomId: roomDef.id })
+        .aggregate((agg) => ({ count: agg.count() }))
+        .then((result) => result.count);
 
       if (msgCount === 0) {
-        await prisma.chatMessage.create({
-          data: {
-            id: crypto.randomUUID(),
-            roomId: roomDef.id,
-            userId: defaultCreator.id,
-            type: MessageType.SYSTEM,
-            text: `Welcome to #${roomDef.name}! Feel free to say hi.`,
-          },
+        await prisma.orm.public.ChatMessage.create({
+          id: crypto.randomUUID(),
+          roomId: roomDef.id,
+          userId: defaultCreator.id,
+          type: MessageType.SYSTEM,
+          text: `Welcome to #${roomDef.name}! Feel free to say hi.`,
         });
         console.log(`          Created initial system welcome message in #${roomDef.name}`);
       }
@@ -146,27 +136,19 @@ async function seedCommonRooms() {
   console.log('   Summary of Seeded Chat Rooms              ');
   console.log('---------------------------------------------');
 
-  const rooms = await prisma.chatRoom.findMany({
-    where: { id: { in: COMMON_ROOMS.map((r) => r.id) } },
-    select: {
-      id: true,
-      name: true,
-      _count: {
-        select: {
-          members: true,
-          messages: true,
-        },
-      },
-    },
-    orderBy: { name: 'asc' },
-  });
+  const rooms = await prisma.orm.public.ChatRoom.where((row) => row.id.in(COMMON_ROOMS.map((r) => r.id)))
+    .select('id', 'name')
+    .include('members', (members) => members.count())
+    .include('messages', (messages) => messages.count())
+    .orderBy((row) => row.name.asc())
+    .all();
 
   console.table(
     rooms.map((r) => ({
       ID: r.id,
       Name: r.name,
-      Members: r._count.members,
-      Messages: r._count.messages,
+      Members: r.members,
+      Messages: r.messages,
     })),
   );
 
@@ -181,6 +163,6 @@ seedCommonRooms()
   .finally(async () => {
     try {
       const { prisma } = await import('./index.js');
-      await prisma.$disconnect();
+      await prisma.close();
     } catch {}
   });

@@ -19,15 +19,22 @@ vi.mock('../lib/redis.js', () => ({
   redis: mockRedis,
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-  MessageType: {
-    TEXT: 'TEXT',
-    IMAGE: 'IMAGE',
-    FILE: 'FILE',
-    SYSTEM: 'SYSTEM',
-  },
-}));
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8(mockPrisma),
+    MessageType: {
+      TEXT: 'TEXT',
+      IMAGE: 'IMAGE',
+      FILE: 'FILE',
+      SYSTEM: 'SYSTEM',
+    },
+  };
+});
 
 vi.mock('../lib/logger.js', () => ({
   logger: {

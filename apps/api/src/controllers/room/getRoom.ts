@@ -12,25 +12,17 @@ export const getRoom = async (req: Request, res: Response) => {
 
   const { id } = req.params as GetRoomRequest['params'];
 
-  const room = await prisma.chatRoom.findUnique({
-    where: { id },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const room = await prisma.orm.public.ChatRoom.whereUnique({ id })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (!room) {
     throw new AppError('Room not found', 404);
   }
 
   const isPublicGroup = room.type === 'GROUP' && room.isPrivate === false;
-  const isMember =
-    room.creatorId === userId || room.members.some((member) => member.userId === userId);
+  const isMember = room.creatorId === userId || room.members.some((member) => member.userId === userId);
 
   if (!isMember && !isPublicGroup) {
     throw new AppError('Forbidden: You are not a member of this room', 403);

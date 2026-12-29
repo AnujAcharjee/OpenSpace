@@ -61,7 +61,7 @@ export function toRoomRecord(
     description: room.description ?? null,
     avatarUrl: room.avatarUrl ?? null,
     isPrivate: room.isPrivate ?? false,
-    topics: room.topics ?? [],
+    topics: room.topics?.filter((topic) => topic !== null) ?? [],
     memberCount: room._count?.members ?? members.length,
     creatorId: room.creatorId ?? null,
     createdAt: room.createdAt?.toISOString() ?? new Date(0).toISOString(),
@@ -129,11 +129,6 @@ export function toChatMessageRecord(
 }
 
 export async function isUserInRoom(roomId: string, userId: string): Promise<boolean> {
-  const member = await prisma.chatRoomMember.findUnique({
-    where: {
-      roomId_userId: { roomId, userId },
-    },
-    select: { id: true },
-  });
+  const member = await prisma.orm.public.ChatRoomMember.where({ roomId, userId }).select('id').first();
   return Boolean(member);
 }

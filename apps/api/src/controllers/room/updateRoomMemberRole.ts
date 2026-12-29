@@ -17,17 +17,10 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
     throw new AppError('Authenticated user is required', 401);
   }
 
-  const room = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const room = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (!room) {
     throw new AppError('Room not found', 404);
@@ -71,24 +64,23 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
     }
 
     // Atomic transaction: target -> OWNER, actor -> ADMIN, room.creatorId -> target.userId
-    await prisma.$transaction([
-      prisma.chatRoomMember.update({
-        where: { id: targetMember.id },
-        data: { role: RoomMemberRole.OWNER },
-      }),
-      ...(actorMember ?
-        [
-          prisma.chatRoomMember.update({
-            where: { id: actorMember.id },
-            data: { role: RoomMemberRole.ADMIN },
-          }),
-        ]
-      : []),
-      prisma.chatRoom.update({
-        where: { id: roomId },
-        data: { creatorId: targetMember.userId, updatedAt: new Date() },
-      }),
-    ]);
+    await prisma.transaction(async (tx) => {
+      const target = await tx.orm.public.ChatRoomMember.whereUnique({ id: targetMember.id }).updateFirst({
+        role: RoomMemberRole.OWNER,
+      });
+      if (!target) throw new AppError('Room member not found', 404);
+      if (actorMember) {
+        const actor = await tx.orm.public.ChatRoomMember.whereUnique({ id: actorMember.id }).updateFirst({
+          role: RoomMemberRole.ADMIN,
+        });
+        if (!actor) throw new AppError('Room member not found', 404);
+      }
+      const updated = await tx.orm.public.ChatRoom.whereUnique({ id: roomId }).updateFirst({
+        creatorId: targetMember.userId,
+        updatedAt: new Date(),
+      });
+      if (!updated) throw new AppError('Room not found', 404);
+    });
 
     systemMessageText = `@${targetCleanUsername} is now the Super Admin. @${actorCleanUsername} is now an Admin.`;
   } else if (role === RoomMemberRole.ADMIN) {
@@ -105,9 +97,8 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
     }
 
     // Both Super Admin and Admin can promote a Member to Admin
-    await prisma.chatRoomMember.update({
-      where: { id: targetMember.id },
-      data: { role: RoomMemberRole.ADMIN },
+    await prisma.orm.public.ChatRoomMember.where({ id: targetMember.id }).updateFirst({
+      role: RoomMemberRole.ADMIN,
     });
 
     systemMessageText = `@${targetCleanUsername} is now an Admin`;
@@ -129,39 +120,29 @@ export const updateRoomMemberRole = async (req: Request, res: Response) => {
       throw new AppError('This user is already a Member', 400);
     }
 
-    await prisma.chatRoomMember.update({
-      where: { id: targetMember.id },
-      data: { role: RoomMemberRole.MEMBER },
+    await prisma.orm.public.ChatRoomMember.where({ id: targetMember.id }).updateFirst({
+      role: RoomMemberRole.MEMBER,
     });
 
     systemMessageText = `@${targetCleanUsername} is now a Member`;
   }
 
-  const updatedRoom = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const updatedRoom = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   const systemMessageId = uuidv4();
 
   try {
     if (systemMessageText) {
-      await prisma.chatMessage.create({
-        data: {
-          id: systemMessageId,
-          roomId,
-          userId: actorUserId,
-          type: MessageType.SYSTEM,
-          text: systemMessageText,
-          updatedAt: new Date(),
-        },
+      await prisma.orm.public.ChatMessage.create({
+        id: systemMessageId,
+        roomId,
+        userId: actorUserId,
+        type: MessageType.SYSTEM,
+        text: systemMessageText,
+        updatedAt: new Date(),
       });
     }
 

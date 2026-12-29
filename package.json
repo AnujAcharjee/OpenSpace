@@ -1,5 +1,5 @@
 {
-  "name": "collab",
+  "name": "OpenSpace",
   "description": "A real-time chat application",
   "private": true,
   "license": "MIT",
@@ -17,26 +17,20 @@
     "db:seed:rooms": "pnpm --filter @repo/db seed:rooms"
   },
   "dependencies": {
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "cross-env": "^10.1.0",
-    "eslint-config-prettier": "^10.1.1",
-    "prettier": "^3.7.4",
-    "turbo": "^2.8.17",
-    "typescript": "5.9.2",
-    "vitest": "^5.0.1"
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.18",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vitest": "^5.1.2",
+    "@typescript/native": "npm:typescript@7.1.2"
   },
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
-    "node": ">=18"
-  },
-  "pnpm": {
-    "overrides": {
-      "proxy-addr": ">=2.0.8",
-      "follow-redirects": ">=1.16.2",
-      "http-proxy-middleware": ">=3.0.7",
-      "ws": ">=8.21.0"
-    }
+    "node": "^24.11.0 || >=26.0.0"
   }
 }

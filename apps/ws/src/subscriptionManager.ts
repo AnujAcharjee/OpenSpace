@@ -1,3 +1,4 @@
+import { and } from '@repo/db';
 import { WebSocket } from 'ws';
 import { prisma } from '@repo/db';
 import {
@@ -151,10 +152,11 @@ export class SubscriptionManager {
       const memberIds = new Set<string>();
       if (wsMessage.type !== 'room_deleted') {
         const userIds = [...new Set(recipients.map((client) => client.user.id))];
-        const memberships = await prisma.chatRoomMember.findMany({
-          where: { roomId, userId: { in: userIds } },
-          select: { userId: true },
-        });
+        const memberships = await prisma.orm.public.ChatRoomMember.where((row) =>
+          and(row.roomId.eq(roomId), row.userId.in(userIds)),
+        )
+          .select('userId')
+          .all();
         for (const { userId } of memberships) memberIds.add(userId);
       }
 
@@ -165,10 +167,12 @@ export class SubscriptionManager {
         } else if (!memberIds.has(client.user.id)) {
           this.evictRoomSocket(client, roomId);
           if (client.readyState === WebSocket.OPEN) {
-            client.send(JSON.stringify({
-              type: 'room_member_removed',
-              payload: { roomId, removedUserId: client.user.id, removedUsername: client.user.username },
-            }));
+            client.send(
+              JSON.stringify({
+                type: 'room_member_removed',
+                payload: { roomId, removedUserId: client.user.id, removedUsername: client.user.username },
+              }),
+            );
           }
           continue;
         }
@@ -226,7 +230,7 @@ export class SubscriptionManager {
       } else if (raw.type === 'room_joined') {
         const payload = roomJoinedPayloadSchema.safeParse(raw.payload ?? raw);
         if (payload.success) {
-          if (!await this.isRoomMember(payload.data.room.id, userId)) return;
+          if (!(await this.isRoomMember(payload.data.room.id, userId))) return;
           wsMessage = {
             type: 'room_joined',
             payload: payload.data,
@@ -245,7 +249,6 @@ export class SubscriptionManager {
           };
           for (const client of sockets) this.evictRoomSocket(client, payload.data.roomId);
         }
-
       }
 
       if (!wsMessage) {
@@ -298,10 +301,7 @@ export class SubscriptionManager {
 
     // 2. Fetch User Room Memberships and register Room-scoped mappings
     try {
-      const memberships = await prisma.chatRoomMember.findMany({
-        where: { userId },
-        select: { roomId: true },
-      });
+      const memberships = await prisma.orm.public.ChatRoomMember.where({ userId }).select('roomId').all();
 
       const newChannels: string[] = [];
       let clientRooms = this.socketRooms.get(ws);
@@ -339,12 +339,7 @@ export class SubscriptionManager {
       return false;
     }
 
-    const member = await prisma.chatRoomMember.findUnique({
-      where: {
-        roomId_userId: { roomId, userId },
-      },
-      select: { id: true },
-    });
+    const member = await prisma.orm.public.ChatRoomMember.where({ roomId, userId }).select('id').first();
 
     return Boolean(member);
   }
@@ -396,7 +391,6 @@ export class SubscriptionManager {
         logger.debug({ roomId }, 'Unsubscribed from Redis room channel');
       }
     }
-
   }
 
   public isSocketInRoom(ws: AppWebSocket, roomId: string): boolean {

@@ -1,14 +1,14 @@
 # ─── Stage 1: Base ────────────────────────────────────────────────────────────
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 WORKDIR /app
-RUN npm install -g pnpm@10.33.0
+RUN npm install -g pnpm@12.31.0
 
 # ─── Stage 2: Pruner ──────────────────────────────────────────────────────────
 FROM base AS pruner
 ARG APP_NAME
 WORKDIR /app
 COPY . .
-RUN pnpm dlx turbo@2.9.6 prune ${APP_NAME} --docker
+RUN pnpm dlx turbo@2.11.18 prune ${APP_NAME} --docker
 
 # ─── Stage 3: Builder ─────────────────────────────────────────────────────────
 FROM base AS builder
@@ -20,11 +20,11 @@ COPY --from=pruner /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
 COPY --from=pruner /app/out/full/ .
-RUN pnpm --filter @repo/db exec prisma generate
+RUN pnpm --filter @repo/db db:generate
 RUN pnpm turbo run build --filter=${APP_NAME}...
 
 # ─── Stage 4: Production Runner ──────────────────────────────────────────────
-FROM node:22-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 ARG APP_NAME

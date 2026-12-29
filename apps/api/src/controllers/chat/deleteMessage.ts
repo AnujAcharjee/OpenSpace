@@ -17,15 +17,9 @@ export const deleteMessage = async (req: Request, res: Response) => {
   }
 
   try {
-    const existing = await prisma.chatMessage.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        roomId: true,
-        userId: true,
-        isDeleted: true,
-      },
-    });
+    const existing = await prisma.orm.public.ChatMessage.whereUnique({ id })
+      .select('id', 'roomId', 'userId', 'isDeleted')
+      .first();
 
     if (!existing) {
       return res.status(404).json({
@@ -35,12 +29,10 @@ export const deleteMessage = async (req: Request, res: Response) => {
     }
 
     if (existing.userId !== userId) {
-      const member = await prisma.chatRoomMember.findFirst({
-        where: {
-          roomId: existing.roomId,
-          userId,
-        },
-      });
+      const member = await prisma.orm.public.ChatRoomMember.where({
+        roomId: existing.roomId,
+        userId,
+      }).first();
 
       if (!member || (member.role !== 'OWNER' && member.role !== 'ADMIN')) {
         return res.status(403).json({
@@ -50,17 +42,10 @@ export const deleteMessage = async (req: Request, res: Response) => {
       }
     }
 
-    const updated = await prisma.chatMessage.update({
-      where: { id },
-      data: {
-        isDeleted: true,
-        updatedAt: new Date(),
-      },
-      select: {
-        id: true,
-        roomId: true,
-      },
-    });
+    const updated = await prisma.orm.public.ChatMessage.where({ id })
+      .select('id', 'roomId')
+      .updateFirst({ isDeleted: true, updatedAt: new Date() });
+    if (!updated) return res.status(404).json({ success: false, error: 'Message not found' });
 
     try {
       const roomChannel = `room:${updated.roomId}`;

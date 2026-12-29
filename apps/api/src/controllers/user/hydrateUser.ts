@@ -13,39 +13,29 @@ export const hydrateUser = async (req: Request, res: Response) => {
     });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: {
-      memberships: {
-        include: {
-          chatRoom: {
-            include: {
-              creator: true,
-              messages: {
-                take: 1,
-                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-                include: { user: true },
-              },
-              _count: {
-                select: {
-                  members: true,
-                },
-              },
-              members: {
-                take: 50,
-                orderBy: {
-                  createdAt: 'asc',
-                },
-                include: {
-                  user: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
+  const user = await prisma.orm.public.User.whereUnique({ id: userId })
+    .include('memberships', (memberships) =>
+      memberships.include('chatRoom', (rooms) =>
+        rooms
+          .include('creator')
+          .include('messages', (messages) =>
+            messages
+              .include('user')
+              .orderBy([(message) => message.createdAt.desc(), (message) => message.id.desc()])
+              .limit(1),
+          )
+          .include('members', (members) =>
+            members.combine({
+              recent: members
+                .include('user')
+                .orderBy((member) => member.createdAt.asc())
+                .limit(50),
+              total: members.count(),
+            }),
+          ),
+      ),
+    )
+    .first();
 
   if (!user) {
     throw new AppError('User not found', 404);
@@ -56,11 +46,16 @@ export const hydrateUser = async (req: Request, res: Response) => {
     .filter((room): room is NonNullable<typeof room> => Boolean(room))
     .map((room) => {
       const latest = room.messages?.[0];
-      if (!latest) return { ...toRoomRecord(room), lastMessage: null };
+      const record = toRoomRecord({
+        ...room,
+        members: room.members.recent,
+        _count: { members: room.members.total },
+      });
+      if (!latest) return { ...record, lastMessage: null };
 
       const message = toChatMessageRecord(latest);
       return {
-        ...toRoomRecord(room),
+        ...record,
         lastMessage: {
           id: message.id,
           roomId: message.roomId,

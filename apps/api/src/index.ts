@@ -43,7 +43,10 @@ app.get(['/health', '/api/v1/health'], (_req: Request, res: Response) => {
 
 app.get('/ready', async (_req: Request, res: Response) => {
   try {
-    await Promise.all([redis.ping(), prisma.$queryRaw`SELECT 1`]);
+    await Promise.all([
+      redis.ping(),
+      prisma.query(prisma.raw.sql`SELECT 1 AS ok`.returnsRow({ ok: 'pg/int4@1' }).build()),
+    ]);
     res.status(200).json({ status: 'ready' });
   } catch (error) {
     logger.error({ error }, 'API service readiness check failed');

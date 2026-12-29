@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const uuidSchema = (message: string) => z.string().uuid(message);
+const uuidSchema = (message: string) => z.guid(message);
 const isoDatetimeSchema = (message: string) => z.string().datetime({ message });
 const messageTypeSchema = z.enum(['TEXT', 'IMAGE', 'FILE', 'SYSTEM']);
 

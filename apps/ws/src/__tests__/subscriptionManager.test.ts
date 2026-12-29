@@ -31,9 +31,10 @@ vi.mock('../logger.js', () => ({
   },
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: mockPrisma,
-}));
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return { and, or, not, isUniqueViolation, prisma: mockPrisma8(mockPrisma) };
+});
 
 import { SubscriptionManager } from '../subscriptionManager.js';
 import type { AppWebSocket } from '../types/wss.js';
@@ -143,7 +144,8 @@ describe('WebSocket Service - SubscriptionManager', () => {
     });
 
     mockPrisma.chatRoomMember.findMany.mockResolvedValueOnce([
-      { userId: VALID_USER_ID_1 }, { userId: VALID_USER_ID_2 },
+      { userId: VALID_USER_ID_1 },
+      { userId: VALID_USER_ID_2 },
     ]);
     emitRedisMessage(`room:${VALID_ROOM_ID}`, testMessage);
     await vi.waitFor(() => expect(socket2.send).toHaveBeenCalled());
@@ -186,18 +188,23 @@ describe('WebSocket Service - SubscriptionManager', () => {
     for (const socket of [firstTab, secondTab, member]) await manager.joinRoom(socket, VALID_ROOM_ID);
 
     mockPrisma.chatRoomMember.findMany.mockResolvedValueOnce([{ userId: VALID_USER_ID_2 }]);
-    emitRedisMessage(`room:${VALID_ROOM_ID}`, JSON.stringify({
-      type: 'chat_message',
-      payload: {
-        id: VALID_MSG_ID,
-        sender: VALID_USER_ID_2,
-        roomId: VALID_ROOM_ID,
-        text: 'For current members',
-        createdAt: new Date().toISOString(),
-      },
-    }));
+    emitRedisMessage(
+      `room:${VALID_ROOM_ID}`,
+      JSON.stringify({
+        type: 'chat_message',
+        payload: {
+          id: VALID_MSG_ID,
+          sender: VALID_USER_ID_2,
+          roomId: VALID_ROOM_ID,
+          text: 'For current members',
+          createdAt: new Date().toISOString(),
+        },
+      }),
+    );
 
-    await vi.waitFor(() => expect(member.send).toHaveBeenCalledWith(expect.stringContaining('For current members')));
+    await vi.waitFor(() =>
+      expect(member.send).toHaveBeenCalledWith(expect.stringContaining('For current members')),
+    );
     for (const tab of [firstTab, secondTab]) {
       expect(manager.isSocketInRoom(tab, VALID_ROOM_ID)).toBe(false);
       expect(tab.send).toHaveBeenCalledTimes(1);
@@ -220,10 +227,7 @@ describe('WebSocket Service - SubscriptionManager', () => {
     const socket2 = createMockSocket('session-2', VALID_USER_ID_2, 'bob');
 
     await manager.registerClient(socket1);
-    expect(mockSubscriber.subscribe).toHaveBeenCalledWith(
-      `room:${VALID_ROOM_ID}`,
-      `room:${VALID_ROOM_ID_2}`,
-    );
+    expect(mockSubscriber.subscribe).toHaveBeenCalledWith(`room:${VALID_ROOM_ID}`, `room:${VALID_ROOM_ID_2}`);
 
     await manager.joinRoom(socket2, VALID_ROOM_ID);
 

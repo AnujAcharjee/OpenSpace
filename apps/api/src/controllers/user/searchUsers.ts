@@ -1,3 +1,4 @@
+import { or } from '@repo/db';
 import type { Request, Response } from 'express';
 import { prisma } from '@repo/db';
 import { toPublicUserRecord } from '../@helpers.js';
@@ -17,18 +18,12 @@ export const searchUsers = async (req: Request, res: Response) => {
     });
   }
 
-  const users = await prisma.user.findMany({
-    where: {
-      OR: [
-        { username: { contains: query, mode: 'insensitive' } },
-        { name: { contains: query, mode: 'insensitive' } },
-      ],
-    },
-    take: 10,
-    orderBy: {
-      username: 'asc',
-    },
-  });
+  const users = await prisma.orm.public.User.where((row) =>
+    or(row.username.ilike('%' + query + '%'), row.name.ilike('%' + query + '%')),
+  )
+    .orderBy((row) => row.username.asc())
+    .limit(10)
+    .all();
 
   return res.status(200).json({
     success: true,

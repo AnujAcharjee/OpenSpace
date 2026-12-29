@@ -9,8 +9,8 @@ export const notificationPayloadSchema = z.object({
 });
 
 export const roomMemberRemovedPayloadSchema = z.object({
-  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
-  removedUserId: z.string().uuid({ message: 'removedUserId must be a valid UUID' }),
+  roomId: z.guid({ message: 'roomId must be a valid UUID' }),
+  removedUserId: z.guid({ message: 'removedUserId must be a valid UUID' }),
   removedUsername: z.string().trim().min(1, { message: 'removedUsername is required' }),
 });
 
@@ -27,14 +27,14 @@ export const roomUpdatedPayloadSchema = z.object({
 });
 
 export const roomDeletedPayloadSchema = z.object({
-  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
+  roomId: z.guid({ message: 'roomId must be a valid UUID' }),
   roomName: z.string().optional(),
 });
 
 export const messageDeletedPayloadSchema = z.object({
   sequence: z.string().regex(/^\d{1,19}$/).optional(),
-  messageId: z.string().uuid({ message: 'messageId must be a valid UUID' }),
-  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
+  messageId: z.guid({ message: 'messageId must be a valid UUID' }),
+  roomId: z.guid({ message: 'roomId must be a valid UUID' }),
 });
 
 export const messageUpdatedPayloadSchema = chatMessagePayloadSchema.extend({
@@ -42,15 +42,15 @@ export const messageUpdatedPayloadSchema = chatMessagePayloadSchema.extend({
 });
 
 export const presenceUpdatePayloadSchema = z.object({
-  userId: z.string().uuid({ message: 'userId must be a valid UUID' }),
+  userId: z.guid({ message: 'userId must be a valid UUID' }),
   status: z.enum(['online', 'offline']),
-  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }).optional(),
+  roomId: z.guid({ message: 'roomId must be a valid UUID' }).optional(),
   lastSeenAt: z.string().datetime({ message: 'lastSeenAt must be a valid ISO datetime' }).optional(),
 });
 
 export const typingPayloadSchema = z.object({
-  roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
-  userId: z.string().uuid({ message: 'userId must be a valid UUID' }),
+  roomId: z.guid({ message: 'roomId must be a valid UUID' }),
+  userId: z.guid({ message: 'userId must be a valid UUID' }),
   username: z.string().optional(),
   isTyping: z.boolean(),
 });

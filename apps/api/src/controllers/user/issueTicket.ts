@@ -15,10 +15,9 @@ export const issueTicket = async (req: Request, res: Response) => {
   let email = req.user?.email;
 
   if (!username || !email) {
-    const dbUser = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, username: true, email: true },
-    });
+    const dbUser = await prisma.orm.public.User.whereUnique({ id: userId })
+      .select('id', 'username', 'email')
+      .first();
 
     if (!dbUser) {
       throw new AppError('Authenticated user not found', 404);
@@ -29,12 +28,7 @@ export const issueTicket = async (req: Request, res: Response) => {
   }
 
   const ticket = uuidv4();
-  await redis.set(
-    `ws-ticket:${ticket}`,
-    JSON.stringify({ id: userId, username, email }),
-    'EX',
-    30,
-  );
+  await redis.set(`ws-ticket:${ticket}`, JSON.stringify({ id: userId, username, email }), 'EX', 30);
 
   const response: IssueTicketResponse = { ticket };
   res.status(200).json(response);

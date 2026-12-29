@@ -1,7 +1,8 @@
+import { and } from '@repo/db';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { prisma, type RoomEvent } from '@repo/db';
+import { prisma, param } from '@repo/db';
 import { createLogger } from '@repo/logger';
 import { createRedisClient } from '@repo/redis';
 import { serializeRoomEvents } from './lib/roomEvents.js';
@@ -22,7 +23,8 @@ let nextPrune = 0;
 
 async function publishBatch() {
   const leaseId = randomUUID();
-  const rows = await prisma.$queryRaw<RoomEvent[]>`
+  const rows = await prisma.query(
+    prisma.raw.sql`
     WITH due AS (
       SELECT "roomId", "sequence" FROM "RoomEvent"
       WHERE "publishedAt" IS NULL AND "nextAttemptAt" <= CURRENT_TIMESTAMP
@@ -34,7 +36,10 @@ async function publishBatch() {
         "attempts" = event."attempts" + 1
     FROM due
     WHERE event."roomId" = due."roomId" AND event."sequence" = due."sequence"
-    RETURNING event.*`;
+    RETURNING event.*`
+      .returnsRow(prisma.sql.public.RoomEvent.columns)
+      .build(),
+  );
 
   await Promise.all(
     rows.map(async (row) => {
@@ -42,14 +47,17 @@ async function publishBatch() {
       try {
         const [event] = await serializeRoomEvents(prisma, [row]);
         await redis.publish(`room:${row.roomId}`, JSON.stringify(event));
-        await prisma.roomEvent.updateMany({ where, data: { publishedAt: new Date(), leaseId: null } });
+        await prisma.orm.public.RoomEvent.where(where).updateAndCount({
+          publishedAt: new Date(),
+          leaseId: null,
+        });
       } catch (error) {
         logger.warn(
           { error, roomId: row.roomId, sequence: row.sequence.toString() },
           'RoomEvent publish will retry',
         );
         const nextAttemptAt = new Date(Date.now() + Math.min(60, 2 ** row.attempts) * 1000);
-        await prisma.roomEvent.updateMany({ where, data: { nextAttemptAt, leaseId: null } });
+        await prisma.orm.public.RoomEvent.where(where).updateAndCount({ nextAttemptAt, leaseId: null });
       }
     }),
   );
@@ -59,33 +67,37 @@ async function publishBatch() {
 
 async function prune() {
   const cutoff = new Date(Date.now() - retentionDays * 86_400_000);
-  const oldest = await prisma.roomEvent.findFirst({
-    where: { publishedAt: null },
-    orderBy: { nextAttemptAt: 'asc' },
-    select: { attempts: true, nextAttemptAt: true },
-  });
+  const oldest = await prisma.orm.public.RoomEvent.where({ publishedAt: null })
+    .select('attempts', 'nextAttemptAt')
+    .orderBy((row) => row.nextAttemptAt.asc())
+    .first();
   if (oldest && oldest.attempts > 1) logger.warn({ ...oldest }, 'RoomEvent publication is delayed');
 
-  await prisma.$transaction(async (tx) => {
-    const rooms = await tx.$queryRaw<{ id: string }[]>`
+  await prisma.transaction(async (tx) => {
+    const rooms = await tx.query(
+      tx.raw.sql`
       SELECT room.id FROM "ChatRoom" AS room
       JOIN "RoomEvent" AS first
         ON first."roomId" = room.id AND first.sequence = room."replayWatermark" + 1
-      WHERE first."publishedAt" < ${cutoff}
-      ORDER BY first."publishedAt" LIMIT 8 FOR UPDATE OF room SKIP LOCKED`;
+      WHERE first."publishedAt" < ${param(cutoff, { codecId: 'pg/timestamp-date@1' })}
+      ORDER BY first."publishedAt" LIMIT 8 FOR UPDATE OF room SKIP LOCKED`
+        .returnsRow({ id: 'pg/text@1' })
+        .build(),
+    );
 
     for (const room of rooms) {
-      const rows = await tx.roomEvent.findMany({
-        where: { roomId: room.id },
-        select: { sequence: true, publishedAt: true },
-        orderBy: { sequence: 'asc' },
-        take: 200,
-      });
+      const rows = await tx.orm.public.RoomEvent.where({ roomId: room.id })
+        .select('sequence', 'publishedAt')
+        .orderBy((row) => row.sequence.asc())
+        .limit(200)
+        .all();
       const firstRetained = rows.findIndex((row) => !row.publishedAt || row.publishedAt >= cutoff);
       const watermark = rows[firstRetained === -1 ? rows.length - 1 : firstRetained - 1]?.sequence;
       if (watermark === undefined) continue;
-      await tx.roomEvent.deleteMany({ where: { roomId: room.id, sequence: { lte: watermark } } });
-      await tx.$executeRaw`UPDATE "ChatRoom" SET "replayWatermark" = ${watermark} WHERE id = ${room.id}`;
+      await tx.orm.public.RoomEvent.where((row) =>
+        and(row.roomId.eq(room.id), row.sequence.lte(watermark)),
+      ).deleteAndCount();
+      await tx.orm.public.ChatRoom.whereUnique({ id: room.id }).updateFirst({ replayWatermark: watermark });
     }
   });
 }
@@ -125,4 +137,4 @@ while (!stopping) {
 
 health.close();
 redis.disconnect();
-await prisma.$disconnect();
+await prisma.close();

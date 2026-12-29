@@ -2,7 +2,7 @@ import { publishLegacyMessage } from '../../lib/legacyMessagePublish.js';
 import type { Request, Response } from 'express';
 import type { RemoveRoomMemberRequest as RemoveRoomMemberInput } from '@repo/validation';
 import { v4 as uuidv4 } from 'uuid';
-import { MessageType, prisma, Prisma, RoomMemberRole } from '@repo/db';
+import { MessageType, prisma, RoomMemberRole } from '@repo/db';
 import { logger } from '../../lib/logger.js';
 import { redis } from '../../lib/redis.js';
 import { publishMembershipRemoval } from '../../lib/roomMembership.js';
@@ -17,17 +17,10 @@ export const removeRoomMember = async (req: Request, res: Response) => {
     throw new AppError('Authenticated user is required', 401);
   }
 
-  const roomBeforeRemoval = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const roomBeforeRemoval = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (!roomBeforeRemoval) {
     throw new AppError('Room not found', 404);
@@ -59,16 +52,8 @@ export const removeRoomMember = async (req: Request, res: Response) => {
     throw new AppError('Only the Super Admin can remove an Admin', 403);
   }
 
-  try {
-    await prisma.chatRoomMember.delete({
-      where: { id: memberId },
-    });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-      throw new AppError('Room member not found', 404);
-    }
-    throw error;
-  }
+  const removed = await prisma.orm.public.ChatRoomMember.where({ id: memberId }).deleteFirst();
+  if (!removed) throw new AppError('Room member not found', 404);
 
   const removedUsername = (removedMember.user?.username || removedMember.user?.name || 'A user').replace(
     /^@/,
@@ -76,17 +61,10 @@ export const removeRoomMember = async (req: Request, res: Response) => {
   );
   await publishMembershipRemoval({ roomId, removedUserId: removedMember.userId, removedUsername });
 
-  const room = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const room = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (!room) {
     throw new AppError('Room not found', 404);
@@ -97,15 +75,13 @@ export const removeRoomMember = async (req: Request, res: Response) => {
     const systemMessageText = `@${removedUsername} was removed from the room`;
 
     try {
-      await prisma.chatMessage.create({
-        data: {
-          id: systemMessageId,
-          roomId,
-          userId: removedMember.userId,
-          type: MessageType.SYSTEM,
-          text: systemMessageText,
-          updatedAt: new Date(),
-        },
+      await prisma.orm.public.ChatMessage.create({
+        id: systemMessageId,
+        roomId,
+        userId: removedMember.userId,
+        type: MessageType.SYSTEM,
+        text: systemMessageText,
+        updatedAt: new Date(),
       });
     } catch (dbError) {
       logger.error({ dbError, roomId, memberId }, 'Failed to persist remove member system message');

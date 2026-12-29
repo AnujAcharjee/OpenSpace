@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import crypto from 'crypto';
 import type { AuthorizationTransaction } from '@anuj304/pramaan';
-import { prisma, Prisma } from '@repo/db';
+import { prisma, isUniqueViolation } from '@repo/db';
 import { auth, type ProviderProfile } from '../../lib/auth.js';
 import { pramaan } from '../../lib/pramaan.js';
 import { redis } from '../../lib/redis.js';
@@ -61,9 +61,7 @@ function buildUsernameCandidates(payload: ProviderProfile, email: string): strin
 }
 
 async function fetchUserByEmail(email: string) {
-  const user = await prisma.user.findUnique({
-    where: { email: email.toLowerCase() },
-  });
+  const user = await prisma.orm.public.User.where({ email: email.toLowerCase() }).first();
 
   return user ? toUserRecord(user) : null;
 }
@@ -76,15 +74,13 @@ async function createUserProfile(input: {
   name?: string;
   avatarUrl?: string;
 }) {
-  const user = await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email: input.email.toLowerCase(),
-      username: input.username,
-      name: input.name ?? null,
-      avatarUrl: input.avatarUrl ?? null,
-      updatedAt: new Date(),
-    },
+  const user = await prisma.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email: input.email.toLowerCase(),
+    username: input.username,
+    name: input.name ?? null,
+    avatarUrl: input.avatarUrl ?? null,
+    updatedAt: new Date(),
   });
 
   // Automatically enroll new user in default rooms: World Chat, Football, AI Chat
@@ -93,10 +89,7 @@ async function createUserProfile(input: {
   return toUserRecord(user);
 }
 
-export async function ensureUserFromProfile(
-  payload: ProviderProfile,
-  providerName = 'Pramaan',
-) {
+export async function ensureUserFromProfile(payload: ProviderProfile, providerName = 'Pramaan') {
   const email = getStringClaim(payload.email)?.toLowerCase();
 
   if (!email) {
@@ -115,12 +108,12 @@ export async function ensureUserFromProfile(
     const username =
       index < usernameCandidates.length ?
         baseUsername
-        : normalizeUsername(`${baseUsername}-${crypto.randomUUID().slice(0, 8)}`);
+      : normalizeUsername(`${baseUsername}-${crypto.randomUUID().slice(0, 8)}`);
 
     try {
       return await createUserProfile({ email, username, name, avatarUrl });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (isUniqueViolation(error)) {
         continue;
       }
       throw error;
@@ -147,11 +140,7 @@ export async function issueSessionAndRedirect(
 ) {
   const accessToken = await auth.issueAccessToken(user);
 
-  res.cookie(
-    ACCESS_TOKEN_COOKIE_NAME,
-    accessToken,
-    getAuthCookieOptions(ACCESS_TOKEN_TTL_SECONDS),
-  );
+  res.cookie(ACCESS_TOKEN_COOKIE_NAME, accessToken, getAuthCookieOptions(ACCESS_TOKEN_TTL_SECONDS));
 
   logger.info(
     { userId: user.id, username: user.username, provider: providerName },
@@ -183,7 +172,7 @@ export async function loadStoredTransaction<T extends { state: string }>(
 
 export const authentication = async (req: Request, res: Response) => {
   const mode = parseAuthMode(getSingleQueryParam(req.query.mode));
-  
+
   // 1. Generate authorization request with official SDK
   const authReq = await pramaan.createAuthorizationRequest({
     scope: ['openid', 'profile', 'email'],
@@ -197,11 +186,7 @@ export const authentication = async (req: Request, res: Response) => {
   logger.debug({ mode, state: authReq.transaction.state }, 'Initiating Pramaan authentication');
 
   // 2. Set temporary httpOnly cookie for JWT stateless flow
-  res.cookie(
-    PRAMAAN_TX_COOKIE_NAME,
-    JSON.stringify(txData),
-    getAuthCookieOptions(OAUTH_STATE_TTL_SECONDS),
-  );
+  res.cookie(PRAMAAN_TX_COOKIE_NAME, JSON.stringify(txData), getAuthCookieOptions(OAUTH_STATE_TTL_SECONDS));
 
   // 3. Also store in Redis for resilience
   await redis.set(
@@ -221,16 +206,16 @@ export const oauthCallBack = async (req: Request, res: Response) => {
   const providerErrorDescription = getSingleQueryParam(req.query.error_description);
   const fallbackMode = parseAuthMode(getSingleQueryParam(req.query.mode));
 
-  logger.debug({ hasCode: Boolean(code), hasState: Boolean(state), providerError }, 'Pramaan OAuth callback received');
+  logger.debug(
+    { hasCode: Boolean(code), hasState: Boolean(state), providerError },
+    'Pramaan OAuth callback received',
+  );
 
   if (!state) {
     return res.redirect(buildWebAuthUrl(fallbackMode, 'Missing state parameter'));
   }
 
-  const oauthState = await loadStoredTransaction<StoredOAuthTransaction>(
-    getStateRedisKey(state),
-    state,
-  );
+  const oauthState = await loadStoredTransaction<StoredOAuthTransaction>(getStateRedisKey(state), state);
   const mode = oauthState?.mode ?? fallbackMode;
 
   // Clear temporary cookie
@@ -258,7 +243,10 @@ export const oauthCallBack = async (req: Request, res: Response) => {
       errorDescription: providerErrorDescription ?? undefined,
     });
 
-    logger.debug({ hasIdToken: Boolean(tokens.idToken), hasAccessToken: Boolean(tokens.accessToken) }, 'Pramaan tokens received');
+    logger.debug(
+      { hasIdToken: Boolean(tokens.idToken), hasAccessToken: Boolean(tokens.accessToken) },
+      'Pramaan tokens received',
+    );
 
     let providerProfile: ProviderProfile = {};
 
@@ -280,7 +268,10 @@ export const oauthCallBack = async (req: Request, res: Response) => {
           ...(userInfo as unknown as ProviderProfile),
         };
       } catch (error) {
-        logger.warn({ err: error }, 'Failed to fetch Pramaan userInfo endpoint, falling back to ID token claims');
+        logger.warn(
+          { err: error },
+          'Failed to fetch Pramaan userInfo endpoint, falling back to ID token claims',
+        );
       }
     }
 

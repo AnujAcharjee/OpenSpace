@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { publicUserResponseSchema } from './user.js';
 import { chatMessagePayloadSchema } from './chat.js';
 
-const uuidSchema = (message: string) => z.string().uuid({ message });
+const uuidSchema = (message: string) => z.guid({ message });
 const isoDatetimeSchema = (message: string) => z.string().datetime({ message });
 
 export const roomTypeSchema = z.enum(['DIRECT', 'GROUP']);

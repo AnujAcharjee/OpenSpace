@@ -19,15 +19,9 @@ export const editMessageText = async (req: Request, res: Response) => {
   }
 
   try {
-    const existing = await prisma.chatMessage.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        roomId: true,
-        userId: true,
-        isDeleted: true,
-      },
-    });
+    const existing = await prisma.orm.public.ChatMessage.whereUnique({ id })
+      .select('id', 'roomId', 'userId', 'isDeleted')
+      .first();
 
     if (!existing || existing.isDeleted) {
       return res.status(404).json({
@@ -51,21 +45,11 @@ export const editMessageText = async (req: Request, res: Response) => {
       });
     }
 
-    const updated = await prisma.chatMessage.update({
-      where: { id },
-      data: {
-        text,
-        updatedAt: new Date(),
-      },
-      include: {
-        user: true,
-        parent: {
-          include: {
-            user: true,
-          },
-        },
-      },
-    });
+    const updated = await prisma.orm.public.ChatMessage.where({ id })
+      .include('user')
+      .include('parent', (relation) => relation.include('user'))
+      .updateFirst({ text, updatedAt: new Date() });
+    if (!updated) return res.status(404).json({ success: false, error: 'Message not found' });
 
     const messageRecord = toChatMessageRecord(updated);
 

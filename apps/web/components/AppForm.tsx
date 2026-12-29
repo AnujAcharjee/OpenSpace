@@ -16,7 +16,7 @@ import {
 } from "react-hook-form"
 import { IconLoader } from "@tabler/icons-react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { ZodTypeAny } from "zod"
+import type { ZodType } from "zod"
 
 export interface RadioOption {
   label: string
@@ -35,7 +35,7 @@ export interface FieldConfig<T extends FieldValues> {
 
 export interface AppFormProps<T extends FieldValues> {
   formId: string
-  schema: ZodTypeAny
+  schema: ZodType<T, T>
   defaultValues: DefaultValues<T>
   fields: FieldConfig<T>[]
   onSubmit: (data: T) => Promise<void> | void

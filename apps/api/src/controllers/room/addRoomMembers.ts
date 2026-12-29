@@ -20,12 +20,7 @@ export const addRoomMembers = async (req: Request, res: Response) => {
     ...new Set(usernames.map((username) => username.trim().replace(/^@+/, ''))),
   ].filter(Boolean);
 
-  const room = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      members: true,
-    },
-  });
+  const room = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId }).include('members').first();
 
   if (!room) {
     throw new AppError('Room not found', 404);
@@ -45,22 +40,18 @@ export const addRoomMembers = async (req: Request, res: Response) => {
     throw new AppError('Only channel admins or the super admin can add members', 403);
   }
 
-  const users = await prisma.user.findMany({
-    where: {
-      username: { in: normalizedUsernames },
-    },
-  });
+  const users = await prisma.orm.public.User.where((row) => row.username.in(normalizedUsernames)).all();
 
   if (users.length > 0) {
-    await prisma.chatRoomMember.createMany({
-      data: users.map((user) => ({
+    await prisma.orm.public.ChatRoomMember.createAndCount(
+      users.map((user) => ({
         id: crypto.randomUUID(),
         roomId,
         userId: user.id,
         role: RoomMemberRole.MEMBER,
       })),
-      skipDuplicates: true,
-    });
+      { onConflict: 'skip' },
+    );
 
     try {
       await redis.sadd(`room:${roomId}:members`, ...users.map((u) => u.id));
@@ -70,17 +61,10 @@ export const addRoomMembers = async (req: Request, res: Response) => {
     }
   }
 
-  const updatedRoom = await prisma.chatRoom.findUnique({
-    where: { id: roomId },
-    include: {
-      creator: true,
-      members: {
-        include: {
-          user: true,
-        },
-      },
-    },
-  });
+  const updatedRoom = await prisma.orm.public.ChatRoom.whereUnique({ id: roomId })
+    .include('creator')
+    .include('members', (relation) => relation.include('user'))
+    .first();
 
   if (!updatedRoom) {
     throw new AppError('Room not found', 404);
@@ -101,8 +85,8 @@ export const addRoomMembers = async (req: Request, res: Response) => {
         };
       });
 
-      await prisma.chatMessage.createMany({
-        data: systemEntries.map((entry) => ({
+      await prisma.orm.public.ChatMessage.createAndCount(
+        systemEntries.map((entry) => ({
           id: entry.systemMessageId,
           roomId,
           userId: entry.user.id,
@@ -110,7 +94,7 @@ export const addRoomMembers = async (req: Request, res: Response) => {
           text: entry.systemMessageText,
           updatedAt: now,
         })),
-      });
+      );
 
       const pipeline = redis.pipeline();
       const createdAtIso = now.toISOString();

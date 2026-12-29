@@ -78,11 +78,18 @@ vi.mock('@repo/env', () => ({
   resolveServicePort: () => 0,
 }));
 
-vi.mock('@repo/db', () => ({
-  prisma: {
-    $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
-  },
-}));
+vi.mock('@repo/db', async () => {
+  const { mockPrisma8, and, or, not, isUniqueViolation } = await import('../../../../test/prisma-mock.js');
+  return {
+    and,
+    or,
+    not,
+    isUniqueViolation,
+    prisma: mockPrisma8({
+      $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+    }),
+  };
+});
 
 vi.mock('../redis.js', () => ({
   redis: {
@@ -139,10 +146,7 @@ describe('ws startWebSocketServer', () => {
 
     // Missing ticket (with valid secret)
     const cbMissing = vi.fn();
-    verifyClient(
-      { req: { url: '/ws', headers: { 'x-gateway-secret': 'test-gateway-secret' } } },
-      cbMissing,
-    );
+    verifyClient({ req: { url: '/ws', headers: { 'x-gateway-secret': 'test-gateway-secret' } } }, cbMissing);
     expect(cbMissing).toHaveBeenCalledWith(false, 401, 'Unauthorized');
 
     // Invalid / expired ticket
@@ -215,15 +219,15 @@ describe('ws startWebSocketServer', () => {
     mockIsSocketInRoom.mockReturnValueOnce(true);
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'typing', roomId: 'r1', isTyping: true })));
     await vi.waitFor(() =>
-      expect(mockRedisPublish).toHaveBeenCalledWith(
-        'room:r1',
-        expect.stringContaining('"type":"typing"'),
-      ),
+      expect(mockRedisPublish).toHaveBeenCalledWith('room:r1', expect.stringContaining('"type":"typing"')),
     );
 
     // Typing event in unjoined room is ignored
     mockIsSocketInRoom.mockReturnValueOnce(false);
-    socket.emit('message', Buffer.from(JSON.stringify({ type: 'typing', roomId: 'r-other', isTyping: true })));
+    socket.emit(
+      'message',
+      Buffer.from(JSON.stringify({ type: 'typing', roomId: 'r-other', isTyping: true })),
+    );
     expect(mockRedisPublish).toHaveBeenCalledTimes(1);
 
     // Emit authorized join_room and leave_room messages
@@ -234,9 +238,7 @@ describe('ws startWebSocketServer', () => {
     mockAuthorizeAndJoinRoom.mockResolvedValueOnce(false);
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'join_room', roomId: 'r-secret' })));
     await vi.waitFor(() =>
-      expect(socket.send).toHaveBeenCalledWith(
-        expect.stringContaining('"code":"FORBIDDEN"'),
-      ),
+      expect(socket.send).toHaveBeenCalledWith(expect.stringContaining('"code":"FORBIDDEN"')),
     );
 
     socket.emit('message', Buffer.from(JSON.stringify({ type: 'leave_room', roomId: 'r1' })));

@@ -1,6 +1,7 @@
+import { and } from '@repo/db';
 import type { Request, Response } from 'express';
 import type { EditUserRequest as EditUserInput } from '@repo/validation';
-import { prisma, Prisma } from '@repo/db';
+import { prisma, isUniqueViolation } from '@repo/db';
 import { toUserRecord } from '../@helpers.js';
 import { AppError } from '../../utils/appError.js';
 
@@ -15,19 +16,12 @@ export const editUser = async (req: Request, res: Response) => {
     });
   }
 
-  const cleanUsername =
-    data.username !== undefined ? data.username.trim().replace(/^@+/, '') : undefined;
+  const cleanUsername = data.username !== undefined ? data.username.trim().replace(/^@+/, '') : undefined;
 
   if (cleanUsername !== undefined) {
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        id: { not: id },
-        username: {
-          equals: cleanUsername,
-          mode: 'insensitive',
-        },
-      },
-    });
+    const existingUser = await prisma.orm.public.User.where((row) =>
+      and(row.id.neq(id), row.username.eq(cleanUsername)),
+    ).first();
 
     if (existingUser) {
       throw new AppError(`Username @${cleanUsername} is already taken`, 409);
@@ -36,12 +30,9 @@ export const editUser = async (req: Request, res: Response) => {
 
   if (data.email !== undefined) {
     const cleanEmail = data.email.trim().toLowerCase();
-    const existingEmail = await prisma.user.findFirst({
-      where: {
-        id: { not: id },
-        email: cleanEmail,
-      },
-    });
+    const existingEmail = await prisma.orm.public.User.where((row) =>
+      and(row.id.neq(id), row.email.eq(cleanEmail)),
+    ).first();
 
     if (existingEmail) {
       throw new AppError('This email is already in use by another account', 409);
@@ -49,17 +40,15 @@ export const editUser = async (req: Request, res: Response) => {
   }
 
   try {
-    const updatedUser = await prisma.user.update({
-      where: { id },
-      data: {
-        ...(data.email !== undefined && { email: data.email.trim().toLowerCase() }),
-        ...(cleanUsername !== undefined && { username: cleanUsername }),
-        ...(data.name !== undefined && { name: data.name }),
-        ...(data.bio !== undefined && { bio: data.bio }),
-        ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
-        updatedAt: new Date(),
-      },
+    const updatedUser = await prisma.orm.public.User.where({ id }).updateFirst({
+      ...(data.email !== undefined && { email: data.email.trim().toLowerCase() }),
+      ...(cleanUsername !== undefined && { username: cleanUsername }),
+      ...(data.name !== undefined && { name: data.name }),
+      ...(data.bio !== undefined && { bio: data.bio }),
+      ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
+      updatedAt: new Date(),
     });
+    if (!updatedUser) throw new AppError('User not found', 404);
 
     return res.status(200).json({
       success: true,
@@ -67,13 +56,8 @@ export const editUser = async (req: Request, res: Response) => {
       data: { user: toUserRecord(updatedUser) },
     });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2025') {
-        throw new AppError('User not found', 404);
-      }
-      if (error.code === 'P2002') {
-        throw new AppError('User with this email or username already exists', 409);
-      }
+    if (isUniqueViolation(error)) {
+      throw new AppError('User with this email or username already exists', 409);
     }
     throw error;
   }

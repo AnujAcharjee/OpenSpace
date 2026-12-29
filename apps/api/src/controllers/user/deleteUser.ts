@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import type { DeleteUserRequest as DeleteUserInput } from '@repo/validation';
-import { prisma, Prisma } from '@repo/db';
+import { prisma } from '@repo/db';
 import { AppError } from '../../utils/appError.js';
 
 export const deleteUser = async (req: Request, res: Response) => {
@@ -13,20 +13,12 @@ export const deleteUser = async (req: Request, res: Response) => {
     });
   }
 
-  try {
-    await prisma.user.delete({
-      where: { id },
-    });
+  const removed = await prisma.orm.public.User.where({ id }).deleteFirst();
+  if (!removed) throw new AppError('User not found', 404);
 
-    return res.status(200).json({
-      success: true,
-      message: 'User deleted successfully',
-      data: { id },
-    });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-      throw new AppError('User not found', 404);
-    }
-    throw error;
-  }
+  return res.status(200).json({
+    success: true,
+    message: 'User deleted successfully',
+    data: { id },
+  });
 };
